@@ -185,9 +185,9 @@ test('lamps: walks the channel 011 lamps then the row 014 lamps, one at a time',
     if (on && !on.includes('+') && seen.at(-1) !== on) seen.push(on);
   });
   m.run(12.05);
-  assert.deepEqual(seen.slice(0, 13), [
-    'issWarning', 'compActy', 'uplinkActy', 'temp', 'keyRel', 'oprErr',
-    'vel', 'noAtt', 'alt', 'gimbalLock', 'tracker', 'prog', 'issWarning']);
+  assert.deepEqual(seen.slice(0, 12), [
+    'compActy', 'uplinkActy', 'temp', 'keyRel', 'oprErr',
+    'vel', 'noAtt', 'alt', 'gimbalLock', 'tracker', 'prog', 'compActy']);
 });
 
 // Every example must keep working when the user leans on the keyboard.

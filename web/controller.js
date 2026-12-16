@@ -108,6 +108,35 @@ PROG11		OCT	54143			# row 013, left digit 1 (03 << 5), right digit 1 (03)
 T3START		OCT	37774			# TIME3 overflows after 4 counts of 10 ms = 40 ms (Rupt Lock needs this to be short)
 `;
 
+// ---- Editor document: dirty flag, replace confirmation, autosave restore (the DOM layer does the side effects) ----
+export const AUTOSAVE_KEY = 'agc-sim.editor-source';
+export const CONFIRM_REPLACE = 'The editor has changes that are not saved to a file. Replace them?';
+
+export class EditorDoc {
+  // `clean` is the text last loaded from the default, an example or a file, or last saved to a file.
+  constructor(clean = '') {
+    this.clean = clean;
+    this.text = clean;
+  }
+
+  // Startup: the autosaved text (when there is some) wins over the default program. Anything that differs from
+  // the default counts as unsaved work, so replacing it asks first.
+  static start(stored, defaultText) {
+    const doc = new EditorDoc(defaultText);
+    const restored = typeof stored === 'string' && stored.trim() !== '' && stored !== defaultText;
+    if (restored) doc.text = stored;
+    doc.restored = restored;
+    return doc;
+  }
+
+  edit(text) { this.text = text; }
+  get dirty() { return this.text !== this.clean; }
+  // True when replacing the text would throw away unsaved edits.
+  needsConfirm() { return this.dirty && this.text.trim() !== ''; }
+  // The text now matches a file or example (loaded or saved).
+  markClean(text = this.text) { this.text = text; this.clean = text; }
+}
+
 const ROWS = { 0o13: ['PROG'], 0o12: ['VERB'], 0o11: ['NOUN'], 0o10: ['R1'], 0o7: ['R1'], 0o6: ['R1'],
   0o5: ['R2'], 0o4: ['R2'], 0o3: ['R2', 'R3'], 0o2: ['R3'], 0o1: ['R3'] };
 const LAMP_NAMES = { prioDisp: 'PRIO DISP', noDap: 'NO DAP', vel: 'VEL', noAtt: 'NO ATT', alt: 'ALT',
@@ -125,9 +154,11 @@ function regText(name, st) {
 
 // Turns channel log entries into readable lines. The relay rows are replayed through a throwaway DskyModel
 // (fed only by channel writes, like the real one), so the display text is the register as it looked after that write.
-export function decodeLogEntries(entries) {
+// `baseline` is replayed first (silently): the latched rows from before the entries began (see Runner.logBaseline).
+export function decodeLogEntries(entries, baseline = []) {
   let onWrite = null;
   const replay = new DskyModel({ channels: { onWrite: (fn) => { onWrite = fn; } } });
+  for (const { ch, value } of baseline) onWrite(ch, value);
   return entries.map(({ mct, ch, value }) => {
     const head = `${String(mct).padStart(9)}  WRITE ${oct(ch, 2)} ${oct(value, 5)}`;
     onWrite(ch, value);
@@ -144,7 +175,7 @@ export function decodeLogEntries(entries) {
     }
     if (ch === 0o11) {
       const lit = ['issWarning', 'compActy', 'uplinkActy', 'temp', 'keyRel', 'oprErr'].filter((k) => st.lamps[k]).map((k) => LAMP_NAMES[k]);
-      if (st.flashVerbNoun) lit.push('V/N FLASH');
+      if (value & 0o40) lit.push('V/N FLASH');   // the request bit; the dark phase comes from the clock, not from this write
       return `${head}  ${lit.join(', ') || 'lamps off'}`;
     }
     return head;
@@ -172,6 +203,12 @@ export class Controller {
     const res = assemble(name, (n) => (n === name ? text : undefined));
     const errors = res.errors.map((e) => ({ file: e.file ?? name, lineNo: e.lineNo, message: e.message }));
     const warnings = res.warnings.map((e) => ({ file: e.file ?? name, lineNo: e.lineNo, message: e.message }));
+    // A program that stores nothing (no SETLOC into fixed memory) would replace the running rope with an empty one.
+    // The assembler only warns about it (as yaYUL does); here it is an error so the running program is kept.
+    if (res.ok && res.listing.length === 0) {
+      res.ok = false;
+      errors.push({ file: name, lineNo: 0, message: 'The program stores no words in the rope: start it with SETLOC 4000, and give it code or data' });
+    }
     if (res.ok) {
       this.runner.load(res.rope);
       this.symbols = res.symbols;
@@ -204,10 +241,12 @@ export class Controller {
   }
 
   nextInstruction() {
-    const { cpu, memory } = this.agc;
+    const { cpu } = this.agc;
     const z = cpu.z & 0o7777;
-    const word = memory.read(z);
-    return `${oct(z, 4)}  ${oct(word, 5)}  ${disassemble(word, { extend: cpu.extend, address: z })}`;
+    // The word the CPU will really run: BRUPT right after RESUME, or the memory word plus a pending INDEX value.
+    const word = cpu.peekWord();
+    const note = cpu.substitute ? '  (BRUPT)' : cpu.indexValue ? '  (indexed)' : '';
+    return `${oct(z, 4)}  ${oct(word, 5)}  ${disassemble(word, { extend: cpu.extend, address: z })}${note}`;
   }
 
   // 64 words from `addr` in `bank` (EB bank for 1400-1777, fixed bank for 2000-3777; others ignore it).
@@ -231,7 +270,7 @@ export class Controller {
       .sort((a, b) => (a.addr - b.addr) || a.name.localeCompare(b.name));
   }
 
-  decodedLog() { return decodeLogEntries(this.runner.channelLog); }
+  decodedLog() { return decodeLogEntries(this.runner.channelLog, this.runner.logBaseline); }
 }
 
 // Tables for the reference card, built from the same constants the emulator uses (nothing retyped).

@@ -67,7 +67,22 @@ export function startServer({ port = Number(process.env.PORT) || 8069, open = tr
   });
 }
 
+// What to tell the user when startServer fails (null: not a known failure, print the raw error).
+export function startupMessage(err, port) {
+  if (err?.code === 'EADDRINUSE') return `Port ${port} is in use: is the simulator already running? Set PORT=<number> to use another port.`;
+  if (err?.code === 'EACCES') return `Port ${port} cannot be used (permission denied). Set PORT=<number> to use another port.`;
+  return null;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const server = await startServer({ open: !process.argv.includes('--no-open') });
-  console.log(`AGC simulator: http://localhost:${server.address().port}/web/`);
+  const port = Number(process.env.PORT) || 8069;
+  try {
+    const server = await startServer({ port, open: !process.argv.includes('--no-open') });
+    console.log(`AGC simulator: http://localhost:${server.address().port}/web/`);
+  } catch (err) {
+    const msg = startupMessage(err, port);
+    if (!msg) throw err;
+    console.error(msg);
+    process.exit(1);
+  }
 }

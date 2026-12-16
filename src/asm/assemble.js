@@ -78,6 +78,7 @@ class Pass {
       } else {
         this.operation(line.op, line.operand.split(' '), state);
       }
+      if (line.label && !line.op && this.isMnemonic(line.label)) this.warn(this.column1Hint(line.label));
       if (line.label && !r.equals) this.define(line.label, r.pcIn);
       this.store(r);
       const u = usageOf(r.pc);
@@ -87,6 +88,15 @@ class Pass {
       state = { pc: r.pc, extend: r.extend, indexValid: r.indexValid };
     }
     return this;
+  }
+
+  // An opcode, alias or directive name (exact, upper case), as typed.
+  isMnemonic(name) {
+    return name === 'NOOP' || !!ALIASES[name] || !!instruction(name) || !!DIRECTIVES[name];
+  }
+
+  column1Hint(name) {
+    return `"${name}" in column 1 is read as a label; indent it to make it an instruction`;
   }
 
   fail(message) { this.r.fatal = message; }
@@ -203,7 +213,9 @@ class Pass {
     if (handler) return handler.call(this, { op, operand, mod1, mod2, state });
     const upper = op.toUpperCase();
     const known = upper !== op && (upper === 'NOOP' || ALIASES[upper] || instruction(upper) || DIRECTIVES[upper]);
-    this.fail(`Unknown opcode "${op}"${known ? ` (mnemonics are upper case: ${upper})` : ''}`);
+    const lab = this.line.label;
+    const hint = lab && this.isMnemonic(lab) ? `. ${this.column1Hint(lab)}` : '';
+    this.fail(`Unknown opcode "${op}"${known ? ` (mnemonics are upper case: ${upper})` : ''}${hint}`);
     r.pc = incPc(state.pc, 1);
   }
 

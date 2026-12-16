@@ -101,13 +101,41 @@ test('lamps: channel 011 bit 7 lights oprErr, bit 2 compActy, others map per doc
   assert.deepEqual([l.issWarning, l.uplinkActy, l.temp, l.keyRel], [true, true, true, true]);
 });
 
-test('channel 011 bit 6 means verb/noun dark now (flashVerbNoun)', () => {
+test('channel 011 bit 6 requests the V/N flash; digits go dark only in the flash-off phase (ch 0163)', () => {
   const { agc, dsky } = setup();
+  agc.channels.write(0o10, word(0o12, 0, D[3], D[7]));
   assert.equal(dsky.state.flashVerbNoun, false);
   agc.channels.write(0o11, 0o40);
-  assert.equal(dsky.state.flashVerbNoun, true);
-  agc.channels.write(0o11, 0);
+  assert.equal(dsky.state.flashVerbNoun, false, 'requested, but the lit phase');
+  agc.channels.write(0o163, 0o40);
+  assert.equal(dsky.state.flashVerbNoun, true, 'dark phase');
+  agc.channels.write(0o163, 0);
   assert.equal(dsky.state.flashVerbNoun, false);
+  agc.channels.write(0o163, 0o40);
+  agc.channels.write(0o11, 0);
+  assert.equal(dsky.state.flashVerbNoun, false, 'no request: never dark');
+});
+
+test('KEY REL and OPR ERR follow the flash-off phase when lit', () => {
+  const { agc, dsky } = setup();
+  agc.channels.write(0o11, 0o20 | 0o100 | 0o2);
+  agc.channels.write(0o163, 0o40);
+  const l = dsky.state.lamps;
+  assert.deepEqual([l.keyRel, l.oprErr, l.compActy], [false, false, true]);
+  agc.channels.write(0o163, 0);
+  assert.deepEqual([dsky.state.lamps.keyRel, dsky.state.lamps.oprErr], [true, true]);
+});
+
+test('the machine clock drives the flash: lit 0.32 s phases, dark 1 of 4, period 1.28 s (yaAGC)', () => {
+  const { agc, dsky } = setup();
+  agc.channels.write(0o11, 0o40 | 0o20);
+  const PHASE = 81920 / 3;
+  const seen = [];
+  dsky.onChange((s) => seen.push([Math.round(agc.timers.cycle / PHASE * 10) / 10, s.flashVerbNoun, s.lamps.keyRel]));
+  agc.timers.advance(Math.ceil(PHASE * 5.5));
+  // lit for phases 0.5 to 3 (the model starts lit), dark for phase 4 (t = 1.28 s), lit again at phase 5
+  assert.deepEqual(seen.map((e) => e.slice(1)), [[true, false], [false, true]]);
+  assert.ok(Math.abs(seen[0][0] - 4) < 0.01 && Math.abs(seen[1][0] - 5) < 0.1, JSON.stringify(seen));
 });
 
 test('row 0o14 lamps, including the uncertain bits 1 and 2', () => {

@@ -1,12 +1,14 @@
 # LAMPS - walks through the DSKY lamps, one lamp per second.
 #
 # Two groups of lamps are driven by two different output channels:
-#	channel 011 (DSALMOUT): bit 1 ISS WARNING, 2 COMP ACTY, 3 UPLINK ACTY,
-#	  4 TEMP, 5 KEY REL, 7 OPR ERR.
+#	channel 011 (DSALMOUT): bit 2 COMP ACTY, 3 UPLINK ACTY,
+#	  4 TEMP, 5 KEY REL, 7 OPR ERR. (Bit 1 is ISS WARNING, which the LM
+#	  DSKY has no lamp for, so the walk skips it. KEY REL and OPR ERR blink
+#	  with the DSKY flash clock while they are on.)
 #	channel 010, row 014 (octal, "row 12" of the lamp relay matrix): bit 3 VEL,
 #	  4 NO ATT, 5 ALT, 6 GIMBAL LOCK, 8 TRACKER, 9 PROG. The word is
 #	  row 014 in bits 15-12 (060000) plus one lamp bit.
-# Every second the next step of a 12-step table is written to both channels,
+# Every second the next step of an 11-step table is written to both channels,
 # so exactly one lamp is lit at a time and the walk repeats forever.
 #
 # The 40 ms T3RUPT heartbeat (TIME3 = 37774) keeps Rupt Lock quiet; the
@@ -98,7 +100,7 @@ START		CA	ZERO
 		TS	LIDX
 		CA	T3START
 		TS	TIME3			# first T3RUPT in 40 ms
-		TC	SHOWLMP			# step 0: ISS WARNING
+		TC	SHOWLMP			# step 0: COMP ACTY
 		RELINT
 IDLE		CA	NEWJOB			# touch NEWJOB, then a non-TC instruction
 		TCF	IDLE
@@ -117,7 +119,7 @@ ONESEC		CA	ZERO
 		CA	LIDX
 		AD	ONE
 		TS	LIDX
-		AD	NEG12			# LIDX + 1 - 12 is zero at the end of the table
+		AD	NEG11			# LIDX + 1 - 11 is zero at the end of the table
 		EXTEND
 		BZF	WRAP
 		TCF	SHOWNEXT
@@ -143,12 +145,11 @@ SHOWLMP		INDEX	LIDX
 ZERO		OCT	0
 ONE		OCT	1
 NEG25		DEC	-25
-NEG12		DEC	-12
+NEG11		DEC	-11
 T3START		OCT	37774			# TIME3 overflows after 4 counts of 10 ms = 40 ms
 
 # Channel 011 value for each step.
-CH11TAB		OCT	00001			# ISS WARNING
-		OCT	00002			# COMP ACTY
+CH11TAB		OCT	00002			# COMP ACTY
 		OCT	00004			# UPLINK ACTY
 		OCT	00010			# TEMP
 		OCT	00020			# KEY REL
@@ -160,8 +161,7 @@ CH11TAB		OCT	00001			# ISS WARNING
 		OCT	0
 		OCT	0
 # Row 014 word for each step: 060000 plus the lamp bit.
-ROW14TAB	OCT	60000			# (the first six steps use channel 011)
-		OCT	60000
+ROW14TAB	OCT	60000			# (the first five steps use channel 011)
 		OCT	60000
 		OCT	60000
 		OCT	60000

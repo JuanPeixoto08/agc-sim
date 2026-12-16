@@ -10,7 +10,16 @@ const RADAR_ACTIVITY = 0o10;   // channel 13 bit 4
 const IN31 = 0o31, IN32 = 0o32;
 
 const SCALER_STEP = 3;         // each MCT adds 3 to the scaler counter
-const SCALER_TICK = 80;        // and every 80 is one scaler tick: 1/3200 s
+const SCALER_TICK = 80;
+// DSKY flash clock, as yaAGC does it (agc_engine.c:542-543 DSKY_OVERFLOW 81920 and DSKY_FLASH_PERIOD 4; :1934
+// DskyTimer += 3 per MCT; :1727-1731 the flash counter steps each time the timer passes 81920; :1733-1743 the
+// lamps are in the flash-off phase when the counter is 0). So a phase is 81920/3 MCT = 0.32 s, the cycle is 4
+// phases = 1.28 s, and the dark phase is 1 of 4 (75% duty on). yaAGC starts in the dark phase.
+const DSKY_OVERFLOW = 81920, DSKY_FLASH_PERIOD = 4;
+// Fictitious output channel 0163 (yaAGC's derived DSKY lamps, doc 7.3). Programs never read it and the CPU has no
+// side effect on it. We write only bit 6 (040), meaning "flash-off phase now", on each change of phase; the DSKY
+// model ANDs it with channel 011 bits 5-7. The Runner keeps this derived channel out of the channel log.
+export const CH_FLASH = 0o163, FLASH_DARK = 0o40;        // and every 80 is one scaler tick: 1/3200 s
 // DOWNRUPT follows the second of channels 034 and 035 by this many MCT. 20 ms is 1706.7 MCT; 1707 is the
 // alignment measured against the oracle (1706 and 1708 both fall out of lockstep), not a plain conversion (doc 9.7).
 export const DOWNRUPT_DELAY = 1707;
@@ -31,6 +40,8 @@ export class Timers {
   reset() {
     this.cycle = 0;            // MCTs since reset
     this.phase = 0;            // scaler counter, 0-79
+    this.dskyTimer = 0;        // yaAGC DskyTimer: +3 per MCT
+    this.dskyFlash = 0;        // flash phase 0-3; 0 is the dark phase (the DSKY model starts lit: first 0.32 s differ)
     this.radarGate = 0;        // TIME5 periods counted since the radar activity bit was set
     this.wrote034 = false;
     this.wrote035 = false;
@@ -65,6 +76,12 @@ export class Timers {
   mcts1() {
     this.cycle++;
     this.phase += SCALER_STEP;
+    this.dskyTimer += SCALER_STEP;
+    if (this.dskyTimer >= DSKY_OVERFLOW) {
+      this.dskyTimer -= DSKY_OVERFLOW;
+      this.dskyFlash = (this.dskyFlash + 1) % DSKY_FLASH_PERIOD;
+      if (this.dskyFlash <= 1) this.channels.write(CH_FLASH, this.dskyFlash === 0 ? FLASH_DARK : 0);
+    }
     if (this.downPending && this.cycle >= this.downTime) {
       this.downPending = false;
       this.cpu.requestInterrupt(RUPT.DOWN);

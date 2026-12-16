@@ -1,5 +1,5 @@
 // Thin DOM layer over controller.js: it renders and forwards events. Machine logic lives in the tested modules.
-import { Controller, DEFAULT_PROGRAM, referenceData, parseExamplesIndex, mergeGutterMarks } from './controller.js';
+import { Controller, DEFAULT_PROGRAM, EditorDoc, AUTOSAVE_KEY, CONFIRM_REPLACE, referenceData, parseExamplesIndex, mergeGutterMarks } from './controller.js';
 import { createDskyView, KEY_BINDINGS, LEGEND } from './dsky-view.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,10 +15,15 @@ ctl.dsky.onChange((st) => view.render(st));
 view.render(ctl.dskyState);
 $('legend').textContent = LEGEND;
 
-// Keyboard bindings are active only when focus is not in the editor (or another text field).
+// Keyboard bindings are active only when focus is not in the editor (or another text field or select).
+// A focused button only keeps Enter and Space for itself. Esc leaves the editor or any field.
+const FIELD = /^(TEXTAREA|INPUT|SELECT)$/;
 addEventListener('keydown', (ev) => {
+  const tag = document.activeElement?.tagName ?? '';
+  if (ev.key === 'Escape' && (FIELD.test(tag) || tag === 'BUTTON')) { document.activeElement.blur(); return; }
   if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return;
-  if (/^(TEXTAREA|INPUT|SELECT|BUTTON)$/.test(document.activeElement?.tagName ?? '')) return;
+  if (FIELD.test(tag)) return;
+  if (tag === 'BUTTON' && (ev.key === 'Enter' || ev.key === ' ')) return;
   const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
   const id = KEY_BINDINGS[k];
   if (id === undefined) return;
@@ -30,6 +35,9 @@ addEventListener('keyup', (ev) => {
   if (ev.key.toLowerCase() === 'p') view.press('PRO', false);
 });
 addEventListener('blur', () => view.press('PRO', false));
+// Chrome and Edge focus a clicked button; hand focus back so the DSKY keys keep working after Run, Assemble, etc.
+document.addEventListener('click', (ev) => { if (ev.target.closest?.('button')) ev.target.closest('button').blur(); });
+document.addEventListener('change', (ev) => { if (ev.target.tagName === 'SELECT') ev.target.blur(); });
 
 // ---- Editor ---------------------------------------------------------------
 const src = $('src');
@@ -44,7 +52,11 @@ function drawGutter() {
   gutter.innerHTML = out;
   gutter.scrollTop = src.scrollTop;
 }
-src.addEventListener('input', drawGutter);
+src.addEventListener('input', () => {
+  drawGutter();
+  doc.edit(src.value);
+  try { localStorage.setItem(AUTOSAVE_KEY, src.value); } catch { /* storage full or blocked: autosave is best effort */ }
+});
 src.addEventListener('scroll', () => { gutter.scrollTop = src.scrollTop; });
 src.addEventListener('keydown', (ev) => {
   if (ev.key === 'Tab' && !ev.ctrlKey && !ev.altKey) {
@@ -54,6 +66,7 @@ src.addEventListener('keydown', (ev) => {
   } else if (ev.key === 'Enter' && ev.ctrlKey) {
     ev.preventDefault();
     doAssemble();
+    src.blur();   // hand the keyboard back to the DSKY
   }
 });
 
@@ -66,6 +79,31 @@ function jumpToLine(lineNo) {
   src.setSelectionRange(start, start + lines[idx].length);
   src.scrollTop = Math.max(0, idx * LINE_H - src.clientHeight / 2);
   gutter.scrollTop = src.scrollTop;
+}
+
+// The editor text as the machine's document: dirty flag, restore at start (decisions live in controller.js).
+let storedText = null;
+try { storedText = localStorage.getItem(AUTOSAVE_KEY); } catch { /* storage blocked */ }
+const doc = EditorDoc.start(storedText, DEFAULT_PROGRAM);
+
+// Replaces the editor text with a file or example. Returns false (nothing changed) when the user keeps their edits.
+function replaceSource(text) {
+  doc.edit(src.value);
+  if (doc.needsConfirm() && !confirm(CONFIRM_REPLACE)) return false;
+  setSource(text);
+  doc.markClean(text);
+  try { localStorage.setItem(AUTOSAVE_KEY, text); } catch { /* best effort */ }
+  return true;
+}
+
+function saveSource() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([src.value], { type: 'text/plain' }));
+  a.download = 'program.agc';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  doc.markClean(src.value);
+  setStatus('Saved program.agc');
 }
 
 function setSource(text) {
@@ -132,9 +170,10 @@ $('log-clear').addEventListener('click', () => { ctl.clearLog(); renderDebug(tru
 
 // ---- Open file / examples -------------------------------------------------
 $('btn-open').addEventListener('click', () => $('file-open').click());
+$('btn-save').addEventListener('click', saveSource);
 $('file-open').addEventListener('change', async (ev) => {
   const f = ev.target.files[0];
-  if (f) { setSource(await f.text()); setStatus(`Opened ${f.name}`); }
+  if (f && replaceSource(await f.text())) setStatus(`Opened ${f.name}`);
   ev.target.value = '';
 });
 
@@ -165,8 +204,7 @@ $('examples').addEventListener('change', async (ev) => {
   try {
     const res = await fetch(`examples/${e.file}`);
     if (!res.ok) throw new Error(String(res.status));
-    setSource(await res.text());
-    setStatus(`Loaded ${e.title}`);
+    if (replaceSource(await res.text())) setStatus(`Loaded ${e.title}`);
   } catch (err) {
     setStatus(`Could not load ${e.file}: ${err.message}`, 'bad');
   }
@@ -252,14 +290,21 @@ function buildReference() {
 }
 
 // ---- Start ----------------------------------------------------------------
-setSource(DEFAULT_PROGRAM);
+setSource(doc.text);
 buildReference();
 loadExamplesMenu();
 doAssemble();
-setStatus('Paused; press Run', '');
+setStatus(doc.restored ? 'Paused; restored your last session\'s source' : 'Paused; press Run', '');
 function frame() {
-  ctl.tick();
-  renderDebug(false);
-  requestAnimationFrame(frame);
+  try {
+    ctl.tick();
+    renderDebug(false);
+  } catch (err) {
+    ctl.pause();
+    setStatus(`Stopped by an internal error: ${err.message}`, 'bad');
+    console.error(err);
+  } finally {
+    requestAnimationFrame(frame);
+  }
 }
 requestAnimationFrame(frame);

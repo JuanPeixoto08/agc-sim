@@ -86,7 +86,7 @@ export const KEY_BINDINGS = {
   0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9,
   v: 'VERB', n: 'NOUN', '+': 'PLUS', '=': 'PLUS', '-': 'MINUS', Enter: 'ENTR', Backspace: 'CLR', p: 'PRO', r: 'RSET', k: 'KEYREL',
 };
-export const LEGEND = '0-9 digits \u00b7 V verb \u00b7 N noun \u00b7 + / - signs \u00b7 Enter ENTR \u00b7 Backspace CLR \u00b7 P PRO (hold) \u00b7 R RSET \u00b7 K KEY REL';
+export const LEGEND = '0-9 digits \u00b7 V verb \u00b7 N noun \u00b7 + / - signs \u00b7 Enter ENTR \u00b7 Backspace CLR \u00b7 P PRO (hold) \u00b7 R RSET \u00b7 K KEY REL \u00b7 Click the DSKY or press Esc to use the keyboard';
 
 // Builds the DSKY into `root`. handlers: { key(id), pro(down) }. Returns { render(state), press(id, down) }.
 export function createDskyView(root, handlers) {

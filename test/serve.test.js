@@ -70,3 +70,12 @@ test('server listens on loopback only', () => {
 test('missing file is 404', async () => {
   assert.equal((await fetch(`${base}/web/nope.js`)).status, 404);
 });
+
+test('npm start with the port taken prints a friendly message, not a stack trace', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const port = server.address().port;
+  const r = spawnSync(process.execPath, ['scripts/serve.js', '--no-open'], { env: { ...process.env, PORT: String(port) }, encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, new RegExp(`Port ${port} is in use: is the simulator already running\\? Set PORT=`));
+  assert.doesNotMatch(r.stderr, /at .*\(node:|Error:/);
+});

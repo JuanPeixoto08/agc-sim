@@ -175,3 +175,99 @@ test('mergeGutterMarks: an error beats a warning on the same line; lineNo 0 is i
   const m2 = mergeGutterMarks([], [{ lineNo: 2 }, { lineNo: 2 }]);
   assert.deepEqual([...m2], [[2, 'warn']]);
 });
+
+test('a program that stores no words is an assemble error and keeps the running program', () => {
+  const { c, ctl } = make();
+  assert.equal(ctl.assemble(DEFAULT_PROGRAM).ok, true);
+  ctl.run();
+  advance(c, ctl, 100);
+  const before = ctl.agc.memory.fixed.slice(0, 4096);
+  const r = ctl.assemble('# nothing here\nFOO\tEQUALS\t5\n\t\tTC\tFOO\n');
+  assert.equal(r.ok, false);
+  assert.match(r.errors[0].message, /stores no words/);
+  assert.deepEqual(ctl.agc.memory.fixed.slice(0, 4096), before);
+  assert.equal(ctl.running, true);
+});
+
+test('decoded log after Clear keeps the latched relay rows (baseline seeds the replay)', () => {
+  const { ctl } = make();
+  const ch = ctl.agc.channels;
+  ch.write(0o10, (0o13 << 11) | (0o03 << 5) | 0o03);   // PROG 11
+  ch.write(0o10, (0o12 << 11) | (0o03 << 5) | 0o31);   // VERB 12
+  ctl.clearLog();
+  assert.deepEqual(ctl.decodedLog(), []);
+  ch.write(0o10, (0o12 << 11) | (0o03 << 5) | 0o33);   // VERB 13 only
+  ch.write(0o10, (0o11 << 11) | (0o03 << 5) | 0o03);   // NOUN 11
+  const lines = ctl.decodedLog();
+  assert.match(lines[0], /VERB 13/);
+  assert.match(lines[1], /NOUN 11/);
+  const lamp = (0o14 << 11) | 4;
+  ch.write(0o10, lamp);
+  assert.match(ctl.decodedLog()[2], /VEL/);
+  // The PROG row from before the Clear is still part of the replayed register state.
+  assert.deepEqual(ctl.dskyState.prog, [1, 1]);
+});
+
+test('decoded log after the ring wraps still shows rows written before the oldest entry', () => {
+  const { ctl } = make();
+  const ch = ctl.agc.channels;
+  ch.write(0o10, (0o13 << 11) | (0o03 << 5) | 0o03);   // PROG 11, written first
+  for (let i = 0; i < 600; i++) ch.write(0o10, (0o11 << 11) | (0o03 << 5) | 0o03);
+  assert.equal(ctl.runner.channelLog.length, 500);
+  assert.ok(ctl.runner.logBaseline.some((e) => ((e.value >> 11) & 0o17) === 0o13));
+  ch.write(0o10, (0o12 << 11) | (0o03 << 5) | 0o03);
+  assert.match(ctl.decodedLog().at(-1), /VERB 11/);
+});
+
+test('the flash phase is derived from the machine clock and stays out of the channel log', () => {
+  const { ctl } = make();
+  ctl.agc.channels.write(0o11, 0o40);
+  ctl.runner.clearLog();
+  ctl.agc.timers.advance(Math.ceil(81920 / 3 * 5.5));
+  assert.equal(ctl.runner.channelLog.some((e) => e.ch === 0o163), false);
+});
+
+test('nextInstruction shows BRUPT after RESUME and marks an indexed word', () => {
+  const { ctl } = make();
+  ctl.assemble('\t\tSETLOC\t4000\n\t\tTCF\t4000\n');
+  const cpu = ctl.agc.cpu;
+  cpu.substitute = true;
+  ctl.agc.memory.erasable[0o17] = 0o30000;   // CA 0
+  assert.match(ctl.nextInstruction(), /CA.*\(BRUPT\)$/);
+  cpu.substitute = false;
+  cpu.indexValue = 5;
+  assert.match(ctl.nextInstruction(), /\(indexed\)$/);
+});
+
+test('EditorDoc: dirty tracking, confirm before replace, clean after save or load', async () => {
+  const { EditorDoc } = await import('../web/controller.js');
+  const doc = new EditorDoc('ORIGINAL');
+  assert.equal(doc.dirty, false);
+  assert.equal(doc.needsConfirm(), false);
+  doc.edit('ORIGINAL plus work');
+  assert.equal(doc.dirty, true);
+  assert.equal(doc.needsConfirm(), true);
+  doc.markClean();                       // saved to a file
+  assert.equal(doc.needsConfirm(), false);
+  doc.edit('   \n');
+  assert.equal(doc.needsConfirm(), false, 'blank text is nothing to lose');
+  doc.markClean('EXAMPLE');              // an example was loaded
+  assert.deepEqual([doc.text, doc.dirty], ['EXAMPLE', false]);
+  doc.edit('EXAMPLE!');
+  doc.edit('EXAMPLE');
+  assert.equal(doc.dirty, false, 'undoing the edit makes it clean again');
+});
+
+test('EditorDoc.start restores the autosave before the default program, and treats it as unsaved', async () => {
+  const { EditorDoc } = await import('../web/controller.js');
+  const fresh = EditorDoc.start(null, DEFAULT_PROGRAM);
+  assert.deepEqual([fresh.text === DEFAULT_PROGRAM, fresh.restored, fresh.dirty], [true, false, false]);
+  for (const bad of ['', '  \n', undefined, DEFAULT_PROGRAM]) {
+    const d = EditorDoc.start(bad, DEFAULT_PROGRAM);
+    assert.deepEqual([d.text === DEFAULT_PROGRAM, d.restored], [true, false]);
+  }
+  const back = EditorDoc.start('\t\tSETLOC\t4000\n', DEFAULT_PROGRAM);
+  assert.equal(back.text, '\t\tSETLOC\t4000\n');
+  assert.equal(back.restored, true);
+  assert.equal(back.needsConfirm(), true);
+});

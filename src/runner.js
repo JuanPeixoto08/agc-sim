@@ -1,5 +1,6 @@
 // Real-time pacing, chunked execution and the channel log. Nothing here touches the DOM.
 import { DskyModel } from './dsky/dsky.js';
+import { CH_FLASH } from './core/timers.js';
 
 export const MCT_PER_MS = 85.3333;   // 1 MCT = 11.71875 us
 const WALL_BUDGET_MS = 50;           // real time one tick() may spend running
@@ -21,6 +22,7 @@ export class Runner {
     this.log = new Array(LOG_SIZE);
     this.logStart = 0;
     this.logCount = 0;
+    this.latched = new Map();   // display state of entries that left the log (Clear or ring wrap), see logBaseline
     agc.channels.onWrite((ch, value) => this.#record(ch, value));
   }
 
@@ -30,15 +32,29 @@ export class Runner {
     return out;
   }
 
+  // The latched DSKY relay words (channel 010 rows, channel 011) of the entries that have left the log, as
+  // synthetic writes. Replaying them before channelLog gives a decoder the display as it stood at the log's head.
+  get logBaseline() {
+    return [...this.latched.values()].map(([ch, value]) => ({ mct: 0, ch, value }));
+  }
+
+  #latch({ ch, value }) {
+    if (ch === 0o10) this.latched.set(`10:${(value >> 11) & 0o17}`, [ch, value]);
+    else if (ch === 0o11) this.latched.set('11', [ch, value]);
+  }
+
   clearLog() {
+    for (const e of this.channelLog) this.#latch(e);
     this.logStart = 0;
     this.logCount = 0;
   }
 
   #record(ch, value) {
+    if (ch === CH_FLASH) return;   // derived flash-phase signal, not a program write: it would flood and evict the log
     const entry = { mct: this.agc.timers.cycle, ch, value };
     if (this.logCount < LOG_SIZE) this.log[(this.logStart + this.logCount++) % LOG_SIZE] = entry;
     else {
+      this.#latch(this.log[this.logStart]);
       this.log[this.logStart] = entry;
       this.logStart = (this.logStart + 1) % LOG_SIZE;
     }
@@ -94,6 +110,7 @@ export class Runner {
     this.agc.reset();
     this.dsky.reset();
     this.clearLog();
+    this.latched.clear();   // the display is blank again
     this.last = this.running ? this.now() : null;
     this.carry = 0;
     this.#emit();

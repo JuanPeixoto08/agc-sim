@@ -256,3 +256,23 @@ test('yaYUL parity: web examples', (t) => {
   if (mains.length === 0) t.diagnostic(`no web/examples/*.agc yet (${EXAMPLES}); loop ran 0 times`);
   for (const main of mains) parityCheck(t, EXAMPLES, main);
 });
+
+test('an instruction typed in column 1 warns that it is read as a label (no code, parity unchanged)', () => {
+  const res = asm('\t\tSETLOC\t4000\nINHINT\n\t\tTC\tINHINT\n');
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.warnings.map((w) => [w.lineNo, w.message]),
+    [[2, '"INHINT" in column 1 is read as a label; indent it to make it an instruction']]);
+  assert.equal(fixed(res.rope, 0o4000, 1)[0], 0o4000);   // TC INHINT -> TC 4000: INHINT is just a label here
+});
+
+test('column-1 mnemonic followed by an unknown opcode gets the same hint', () => {
+  const res = asm('\t\tSETLOC\t4000\nCA\tFOO\n');
+  assert.equal(res.ok, false);
+  assert.match(res.errors[0].message, /Unknown opcode "FOO"\. "CA" in column 1 is read as a label; indent it/);
+});
+
+test('an ordinary label, or one with a real operation, raises no column-1 warning', () => {
+  const res = asm('\t\tSETLOC\t4000\nSTART\t\tTC\tSTART\nLOOP\n\t\tTC\tLOOP\n');
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.warnings, []);
+});

@@ -36,7 +36,7 @@ const ROW14_LAMPS = [
   ['prioDisp', 0o1], ['noDap', 0o2], ['vel', 0o4], ['noAtt', 0o10], ['alt', 0o20], ['gimbalLock', 0o40],
   ['tracker', 0o200], ['prog', 0o400],
 ];
-// Channel 011 lamp bits (doc 7.3). Bit 6 is the flash bit and is exposed as flashVerbNoun, not as a lamp.
+// Channel 011 lamp bits (doc 7.3). Bit 6 asks for the V/N flash; it shows as flashVerbNoun only in the dark phase.
 const CH11_LAMPS = [
   ['issWarning', 0o1], ['compActy', 0o2], ['uplinkActy', 0o4], ['temp', 0o10], ['keyRel', 0o20], ['oprErr', 0o100],
 ];
@@ -58,6 +58,7 @@ export class DskyModel {
     this.listeners = new Set();
     this.rows = new Uint16Array(16);   // latched channel 010 word per row
     this.ch11 = 0;
+    this.flashDark = false;   // fictitious channel 0163 bit 6: the flash-off phase (the machine's clock, doc 7.3)
     this.state = null;
     this.#decode();
     // Channels.reset() keeps listeners, so one subscription lasts for the model's life.
@@ -68,6 +69,7 @@ export class DskyModel {
   reset() {
     this.rows.fill(0);
     this.ch11 = 0;
+    this.flashDark = false;
     this.#decode();
     this.#emit();
   }
@@ -87,6 +89,10 @@ export class DskyModel {
       const v = value & 0o77777;
       if (this.ch11 === v) return;
       this.ch11 = v;
+    } else if (ch === 0o163) {
+      const dark = (value & CH11_FLASH) !== 0;
+      if (this.flashDark === dark) return;
+      this.flashDark = dark;
     } else return;
     this.#decode();
     this.#emit();
@@ -110,6 +116,8 @@ export class DskyModel {
     const lamps = {};
     for (const [name, bit] of ROW14_LAMPS) lamps[name] = (this.rows[ROW.LAMPS] & bit) !== 0;
     for (const [name, bit] of CH11_LAMPS) lamps[name] = (this.ch11 & bit) !== 0;
+    // KEY REL and OPR ERR blink: off during the flash-off phase (doc 7.3, channel 0163 bits 5 and 7).
+    if (this.flashDark) lamps.keyRel = lamps.oprErr = false;
     const reg = (key) => {
       const [plusRow, minusRow] = SIGN_ROWS[key];
       const plus = (this.rows[plusRow] & 0o2000) !== 0;
@@ -125,8 +133,8 @@ export class DskyModel {
       r2: reg('r2'),
       r3: reg('r3'),
       lamps,
-      /** Channel 011 bit 6 as written: true means the verb/noun digits are DARK in this flash phase (not "flash on"). */
-      flashVerbNoun: (this.ch11 & CH11_FLASH) !== 0,
+      /** True when ch11 bit 6 asks for flashing AND the flash-off phase is on: the verb/noun digits are DARK now. */
+      flashVerbNoun: (this.ch11 & CH11_FLASH) !== 0 && this.flashDark,
     };
   }
 }
