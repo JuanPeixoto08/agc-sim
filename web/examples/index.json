@@ -1,0 +1,7 @@
+[
+  { "file": "hello-dsky.agc", "title": "Hello, DSKY", "blurb": "The tutorial: PROG 11, VERB 06, NOUN 01 and R1 +12345, with every relay word explained." },
+  { "file": "counter.agc", "title": "Seconds counter", "blurb": "A 40 ms T3RUPT heartbeat counts seconds in R1; DV by 10 converts binary to decimal." },
+  { "file": "fibonacci.agc", "title": "Fibonacci", "blurb": "One Fibonacci number per second in R1; flashes OPR ERR when the next one would overflow 15 bits." },
+  { "file": "key-echo.agc", "title": "Key echo", "blurb": "A KEYRUPT1 handler reads channel 015: key code in NOUN (octal), digit keys in R3, KEY REL lit." },
+  { "file": "lamps.agc", "title": "Lamp walk", "blurb": "Lights the channel 011 lamps and the row 014 lamps one at a time, once a second." }
+]
