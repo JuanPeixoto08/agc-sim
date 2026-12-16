@@ -346,3 +346,11 @@ test('extracode INDEX 036 is RESUME (yaAGC quirk, doc 9.1)', () => {
   assert.equal(reg(m, A), 0o77);
   assert.equal(m.cpu.z, 0o4200);
 });
+
+test('DAS 01403 with EB = 0: the window aliases EB (low word) and Q (high word); EB write is deferred (seed 3825)', () => {
+  const m = machine([0o20000 | 0o1403], { erasable: { [A]: 0o21403, [L]: 0o1400, [Q]: 0o4140 } });
+  m.cpu.step();
+  assert.equal(reg(m, Q), 0o25543);      // Q = 04140 + 021403, read before EB moved
+  assert.equal(reg(m, 3), 0o1400);       // EB = the low word
+  assert.equal(reg(m, 6) & 7, 3);        // BB follows
+});

@@ -89,7 +89,12 @@ export class Cpu {
   // Store a 15-bit value.
   put(addr, v15) {
     addr &= 0o7777;
-    if (addr >= 0o1400 && addr < 0o2000 && ((this.mem.erasable[EB] >> 8) & 7) * 256 + (addr & 0o377) === Z) addr = Z;   // Z through the erasable window with EB = 0
+    if (addr >= 0o1400 && addr < 0o2000) {
+      // EB, FB, Z and BB reached through the 01400 window (EB = 0) are still those registers:
+      // Z jumps and the bank registers wait for the end of the instruction.
+      const phys = ((this.mem.erasable[EB] >> 8) & 7) * 256 + (addr & 0o377);
+      if (phys >= EB && phys <= BB) addr = phys;
+    }
     if (addr === Z) this.nextZ = v15 & MASK15;
     else if (addr === EB || addr === FB || addr === BB) this.deferred.push(addr, v15);
     else this.mem.write(addr, v15);

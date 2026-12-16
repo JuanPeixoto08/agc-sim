@@ -11,7 +11,7 @@ import { Cpu } from '../src/core/cpu.js';
 import { toBin } from '../src/core/binfile.js';
 
 // Differential test against the yaAGC oracle: random programs of basic
-// instructions must produce identical register traces and MCT counts.
+// instructions and extracodes must produce identical register traces and MCT counts.
 
 const L = 1;
 const START = 0o4040;   // the oracle takes DOWNRUPT on cycle 0, so code starts at its vector
@@ -153,11 +153,14 @@ function runCpu(rope, n) {
   let mct = 2;   // interrupt entry at cycle 0
   const e = mem.erasable;
   const rows = [];
+  rows.extra = [];   // rows[i] was executed as an extracode
   for (let i = 0; i < n; i++) {
+    const wasExtra = cpu.extend;
     mct += cpu.step();
     if (unmodeled) break;
     if (cpu.entered) continue;   // the oracle folds an interrupt entry into the next instruction's row
     if (mct > MCT_LIMIT) break;
+    rows.extra.push(wasExtra);
     rows.push([mct, e[5], e[0], e[1], e[2], e[3], e[4], e[6]]);
   }
   return rows;
@@ -165,9 +168,9 @@ function runCpu(rope, n) {
 
 const SEEDS = Number(process.env.AGC_FUZZ_SEEDS ?? 200);
 
-test('random basic-instruction programs match the yaAGC oracle', (t) => {
+test('random programs of basic and extra instructions match the yaAGC oracle', (t) => {
   if (skipUnlessRef(t, 'build/oracle.exe')) return;
-  let compared = 0;
+  let compared = 0, comparedExtra = 0;
   for (let seed = 1; seed <= SEEDS; seed++) {
     const rope = buildProgram(seed);
     const mine = runCpu(rope, 200);
@@ -177,9 +180,11 @@ test('random basic-instruction programs match the yaAGC oracle', (t) => {
     for (let i = 0; i < n; i++) {
       if (theirs[i][0] > 1e9) break;   // yaAGC corrupted its own cycle counter (DAS 0 reached through A, L or Q)
       compared++;
+      if (mine.extra[i]) comparedExtra++;
       assert.deepEqual(mine[i], theirs[i],
         `seed ${seed}, instruction ${i}: mine ${mine[i].map((x) => x.toString(8))} oracle ${theirs[i].map((x) => x.toString(8))}`);
     }
   }
   assert.ok(compared > 50 * SEEDS, `only ${compared} instructions compared over ${SEEDS} seeds`);
+  assert.ok(comparedExtra > 5 * SEEDS, `only ${comparedExtra} extracodes compared over ${SEEDS} seeds`);
 });
