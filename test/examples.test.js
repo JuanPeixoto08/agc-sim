@@ -160,9 +160,7 @@ test('key-echo: codes in octal in NOUN, digits 0-9 in R3, KEY REL lights then go
   assert.deepEqual(m.state().noun, [3, 7]);
 });
 
-test('key-echo: A, L and Q survive the handler (interrupted code keeps its registers)', () => {
-  // The idle loop does not use A in a way that would show it, so check the saved/restored discipline directly:
-  // after each key the CPU is back in the idle loop with the interrupt-save cells untouched in use.
+test('key-echo: three keys in a row are all handled', () => {
   const m = boot('key-echo');
   m.run(0.05);
   for (const k of ['1', '2', '3']) { m.agc.pressKey(KEYCODES[k]); m.run(0.1); }
