@@ -61,3 +61,36 @@ test('pressKey puts the code on channel 015 and requests KEYRUPT1 only', () => {
   assert.equal(agc.channels.read(0o15), 0o34);
   assert.deepEqual([...agc.cpu.pendingRupts], [RUPT.KEY1]);
 });
+
+// Host inputs change at any MCT, not only between instructions. An instruction takes effect on its last MCT
+// (yaAGC too: in Validation's PRONWAIT loop the oracle's READ 032 sees a PRO press made on its second MCT).
+test('schedule applies an input at its MCT: a READ sees a change made during its own last MCT', () => {
+  const run = (at) => {
+    const agc = new Agc();
+    const rope = new Uint16Array(36 * 1024);
+    rope.set([0o6, 0o32, 0o14042], 2 * 1024 + 0o40);   // EXTEND; READ 032; TCF .
+    agc.loadRope(rope);
+    agc.reset();
+    agc.schedule(at, () => agc.setPro(true));
+    assert.equal(agc.step(), 3);   // DOWNRUPT entry + EXTEND: MCTs 0-2
+    assert.equal(agc.step(), 2);   // READ 032: MCTs 3 and 4
+    return agc.memory.erasable[0] & 0o20000;
+  };
+  assert.equal(run(3), 0);         // during the READ's first MCT
+  assert.equal(run(4), 0);         // during its last MCT
+  assert.equal(run(5), 0o20000);   // after it
+});
+
+test('schedule runs inputs in MCT order, and ones already due before the next instruction', () => {
+  const agc = new Agc();
+  const rope = new Uint16Array(36 * 1024);
+  rope[2 * 1024 + 0o40] = 0o14040;   // TCF .
+  agc.loadRope(rope);
+  agc.reset();
+  const seen = [];
+  agc.schedule(7, () => seen.push([7, agc.timers.cycle]));
+  agc.schedule(0, () => seen.push([0, agc.timers.cycle]));
+  agc.schedule(7, () => seen.push(['7b', agc.timers.cycle]));
+  agc.runMcts(10);
+  assert.deepEqual(seen, [[0, 0], [7, 7], ['7b', 7]]);
+});

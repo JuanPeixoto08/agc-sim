@@ -43,10 +43,12 @@ assemble() { # dir source
 assemble lum MAIN.agc
 assemble val Validation.agc
 
-# 5. Oracle harness
+# 5. Oracle harness. NullAPI's ChannelOutput is renamed so that oracle.c can define the real one: it keeps
+#    channel 07 (the superbank bit) the way yaAGC's SocketAPI does, then hands over to NullAPI's.
 YA="$VAGC/yaAGC"
-gcc -O1 -w -I"$YA" "$HERE/tools/oracle/oracle.c" \
-  "$YA/agc_engine.c" "$YA/agc_engine_init.c" "$YA/NullAPI.c" "$YA/agc_utilities.c" \
+gcc -O1 -w -I"$YA" -DChannelOutput=NullApiChannelOutput -c "$YA/NullAPI.c" -o "$BUILD/NullAPI.o"
+gcc -O1 -w -I"$YA" "$HERE/tools/oracle/oracle.c" "$BUILD/NullAPI.o" \
+  "$YA/agc_engine.c" "$YA/agc_engine_init.c" "$YA/agc_utilities.c" \
   "$YA/Backtrace.c" "$YA/rfopen.c" -lws2_32 -o "$BUILD/oracle.exe"
 
 echo "Reference build OK in $BUILD"

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { refPath } from './helpers.js';
 import { toBin } from '../src/core/binfile.js';
+import { keysText } from '../scripts/lockstep.js';
 
 // Shared by the oracle tests: a seeded random source, a random instruction generator and the oracle runner.
 
@@ -108,7 +109,7 @@ export function runOracle(rope, n, keys = []) {
     const args = [file, String(n), '--no-alarms'];
     if (keys.length) {
       const keyFile = join(dir, 'keys.txt');
-      writeFileSync(keyFile, keys.map(([m, c]) => `${m.toString(8)} ${c.toString(8)}\n`).join(''));
+      writeFileSync(keyFile, keysText(keys));
       args.push('--keys', keyFile);
     }
     const out = execFileSync(refPath('build', 'oracle.exe'), args,

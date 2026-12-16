@@ -33,6 +33,15 @@
  * and ExtraDelay >= 2, starting from ExtraDelay == 0. It never happens when
  * --no-alarms (InhibitAlarms) is set. The reason is the set of alarm bits in (sticky, so they accumulate)
  * channel 077 (PARITY, TCTRAP, RUPTLOCK, NIGHTWATCHMAN).
+ *
+ * Channel 07 (FEB, the superbank bits 5-7): after every instruction yaAGC sets
+ * InputChannel[7] = OutputChannel7 & 0160, and only the I/O layer's ChannelOutput() is
+ * expected to keep OutputChannel7 up to date. NullAPI's ChannelOutput() does nothing, so
+ * with it READ 07 always gives 0 and superbanks never switch. This harness therefore
+ * supplies ChannelOutput() itself: every CPU write to channel 07 (WRITE, WAND, WOR all go
+ * through CpuWriteIO -> ChannelOutput) is latched into OutputChannel7, as yaAGC's SocketAPI
+ * does, and every call is then passed on to NullAPI's ChannelOutput, which build-ref.sh
+ * compiles under the name NullApiChannelOutput.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,6 +49,16 @@
 #include "agc_engine.h"
 
 static agc_t S;
+
+void NullApiChannelOutput (agc_t * State, int Channel, int Value);
+
+void
+ChannelOutput (agc_t * State, int Channel, int Value)
+{
+  if (Channel == 07)
+    State->InputChannel[07] = State->OutputChannel7 = Value & 0160;
+  NullApiChannelOutput (State, Channel, Value);
+}
 
 #define MAXKEYS 100000
 static unsigned long long keyMct[MAXKEYS];

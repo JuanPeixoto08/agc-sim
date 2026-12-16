@@ -33,14 +33,14 @@ function buildProgram(seed) {
     words.push(0o30000 | (consts + int(32)));
     words.push(0o54000 | pick(cells));
   }
-  // Channels 07 (its output is dropped by the oracle's NullAPI) is only read; 03 and 04 are the scaler.
+  // Channel 07 is written too: the oracle keeps it (tools/oracle/oracle.c, ChannelOutput). 03 and 04 are the scaler.
   const gen = generator(rnd, {
     target: () => START + int(words.length + BODY),
     cells,
     consts,
     channels: [1, 2, 0o3, 0o4, 0o7, 0o10, 0o11, 0o12, 0o13, 0o14, 0o15, 0o16, 0o30, 0o31, 0o32, 0o33, 0o77, 0o5, 0o6,
       0o34, 0o35, 0o13, 0o34, 0o35],
-    readOnly: [0o7, 0o3, 0o4],
+    readOnly: [0o3, 0o4],
   });
   for (let n = 0; n < BODY;) {
     const ws = gen.int(100) < 45 ? gen.extra() : [gen.basic()];

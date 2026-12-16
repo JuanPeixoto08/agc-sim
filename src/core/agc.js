@@ -15,6 +15,7 @@ export class Agc {
     this.timers = new Timers(this.memory, this.cpu, this.channels);
     this.mct = 0;              // MCTs since reset
     this.lastEntry = 0;
+    this.inputs = [];          // scheduled host inputs, [mct, fn] in MCT order
     this.reset();
   }
 
@@ -30,6 +31,22 @@ export class Agc {
     this.cpu.reset();
     this.timers.reset();
     this.mct = 0;
+    this.inputs.length = 0;   // scheduled inputs belong to the run before the reset
+  }
+
+  // Schedules a host input (a key, PRO, a discrete) to happen at the start of MCT `mct` (counted from reset), which
+  // may fall inside an instruction: an instruction takes effect on its last MCT, so it sees inputs made up to then.
+  // Inputs due at the same MCT run in the order they were scheduled.
+  schedule(mct, fn) {
+    let i = this.inputs.length;
+    while (i > 0 && this.inputs[i - 1][0] > mct) i--;
+    this.inputs.splice(i, 0, [mct, fn]);
+  }
+
+  // Runs the scheduled inputs that are due by the MCT about to start (an input may schedule another).
+  applyInputs() {
+    const q = this.inputs;
+    while (q.length > 0 && q[0][0] <= this.timers.cycle) q.shift()[1]();
   }
 
   loadRope(rope) {
@@ -55,9 +72,11 @@ export class Agc {
   cycle() {
     const { cpu, timers } = this;
     const start = timers.cycle;
-    while (timers.call() > 0);            // counter cycles ahead of the first MCT
+    const q = this.inputs;
+    do if (q.length > 0) this.applyInputs(); while (timers.call() > 0);   // counter cycles ahead of the first MCT
     let rest = cpu.begin() - 1;           // interrupt check and decode on the first MCT
     while (rest > 0) {
+      if (q.length > 0) this.applyInputs();
       if (timers.call() === 0) rest--;
     }
     cpu.finish();
