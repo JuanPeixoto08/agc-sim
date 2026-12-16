@@ -28,6 +28,7 @@ DIG4		EQUALS	110
 DIG5		EQUALS	111
 TEN		EQUALS	112			# erasable: DV can only divide by an erasable cell, so 10 lives here
 
+# The vector table below follows hello-dsky.agc, where it is explained.
 		SETLOC	4000
 		INHINT				# GO: interrupts stay off during set-up
 		TCF	START

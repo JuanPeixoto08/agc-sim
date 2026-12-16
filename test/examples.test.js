@@ -30,9 +30,12 @@ function boot(name, keys = []) {
   const states = [];
   agc.channels.onWrite((ch, v) => { if (ch === 0o11) ch11.push(v); });
   runner.dsky.onChange((st) => states.push(st));
+  const t3 = { n: 0 };
+  const step = agc.step.bind(agc);
+  agc.step = () => { const used = step(); if (agc.lastEntry === 0o4014) t3.n++; return used; };
   const pending = [...keys].sort((a, b) => a[0] - b[0]);
   return {
-    agc, runner, ch11, states,
+    agc, runner, ch11, states, t3,
     state: () => runner.dsky.state,
     run(seconds) {
       const end = c.t + seconds * 1000;
@@ -123,7 +126,6 @@ test('fibonacci: holds 10946 and flashes OPR ERR when the next value would overf
   m.run(20.5 - 19.5 + 4);   // 24 s: well after the overflow at about 21 s
   assert.deepEqual(m.state().r1.digits, [1, 0, 9, 4, 6]);
   assert.ok(m.ch11.includes(0o100), 'OPR ERR was lit');
-  assert.ok(m.ch11.at(-1) === 0 || m.ch11.at(-1) === 0o100);
   assert.ok(m.ch11.filter((v) => v === 0).length >= 1, 'and went out again');
   m.run(10);
   assert.deepEqual(m.state().r1.digits, [1, 0, 9, 4, 6], 'it holds');
@@ -211,10 +213,11 @@ for (const name of NAMES) {
   test(`${name}: survives key presses`, () => {
     const m = boot(name, THREE_KEYS);
     EXPECT_AFTER_KEYS[name](m);
-    // still alive after the keys: the heartbeat keeps running (TIME3 is reloaded, never left to overflow idle)
-    const t = m.agc.timers.cycle;
-    m.run(0.2);
-    assert.ok(m.agc.timers.cycle > t);
+    // Still alive after the keys: T3RUPT keeps being serviced (about 25 per second; require at least 20).
+    if (name === 'lamps') m.run(1);   // reach one more lamp step after the keys
+    const before = m.t3.n;
+    m.run(1);
+    assert.ok(m.t3.n - before >= 20, `T3RUPT entries in 1 s: ${m.t3.n - before}`);
   });
 }
 

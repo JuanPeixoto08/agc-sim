@@ -32,6 +32,7 @@ WORD		EQUALS	103			# erasable: relay word under construction
 KRCNT		EQUALS	104			# erasable: heartbeats left before KEY REL goes out
 EIGHT		EQUALS	105			# erasable: DV can only divide by an erasable cell, so 8 lives here
 
+# The vector table below follows hello-dsky.agc, where it is explained.
 		SETLOC	4000
 		INHINT				# GO: interrupts stay off during set-up
 		TCF	START

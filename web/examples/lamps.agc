@@ -25,6 +25,7 @@ NEWJOB		EQUALS	67			# touching it feeds the Night Watchman
 TICKS		EQUALS	100			# erasable: 40 ms ticks seen so far this second
 LIDX		EQUALS	101			# erasable: current step, 0 to 11
 
+# The vector table below follows hello-dsky.agc, where it is explained.
 		SETLOC	4000
 		INHINT				# GO: interrupts stay off during set-up
 		TCF	START

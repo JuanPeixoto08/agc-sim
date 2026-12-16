@@ -33,8 +33,11 @@ npm test
 runs `node --test`. To also run the long Luminary099 lockstep against yaAGC:
 
 ```
-AGC_LONG=1 npm test
+AGC_LONG=1 npm test                  # Git Bash
+$env:AGC_LONG=1; npm test            # PowerShell
 ```
+
+The long lockstep is report-only: it prints how far the two cores agreed and does not fail the run.
 
 Fidelity tests need the reference build. It is generated outside the repository and never committed:
 
@@ -73,8 +76,9 @@ Measured against yaAGC, through an oracle harness around its core that prints a 
 
 - Validation (the yaAGC validation suite): 1,910,783 instructions, identical to yaAGC at every step, ending
   in PROG 77, which is the program's "all tests passed" code.
-- Luminary099, the Apollo 11 LM flight software: our CPU matches yaAGC for 2,000,000 instructions in the
-  regular test run. A one-off run of 20,000,000 instructions also matched.
+- Luminary099, the Apollo 11 LM flight software: with `AGC_LONG=1` (alarms disabled on both sides), our CPU
+  matched yaAGC for 2,000,000 instructions. That test reports the result and asserts nothing, and it is skipped in
+  the regular run. A one-off 20,000,000-instruction run also matched.
 - The Validation rope assembled by our assembler is byte-identical to the one from yaYUL, and so are the
   example programs and the hand-written assembler fixtures.
 
