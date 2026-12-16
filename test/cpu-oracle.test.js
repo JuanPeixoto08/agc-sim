@@ -61,7 +61,6 @@ function runAgc(rope, n) {
   for (let i = 0; i < n; i++) {
     const wasExtra = agc.cpu.extend;
     agc.step();
-    if (agc.cpu.entered) continue;   // the oracle folds an interrupt entry into the next instruction's row
     if (agc.mct > MCT_LIMIT) break;
     rows.extra.push(wasExtra);
     rows.push([agc.mct, e[5], e[0], e[1], e[2], e[3], e[4], e[6]]);

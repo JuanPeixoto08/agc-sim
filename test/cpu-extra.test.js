@@ -406,3 +406,12 @@ test('random words never throw', () => {
     }
   }
 });
+
+test('DCA L and DCS L read the freshly loaded L as a normalized high word (oracle values)', () => {
+  let m = ext(0o30002, { [Q]: 0o137777, [L]: 0o177776 });   // L = Q (overflowed), then A = normalized L
+  assert.equal(reg(m, A), 0o177777);
+  assert.equal(reg(m, L), 0o177777);
+  m = ext(0o40002, { [Q]: 0o40000, [L]: 0 });                // DCS L, checked against the oracle
+  assert.equal(reg(m, A), 0);
+  assert.equal(reg(m, L), 0o177777);
+});

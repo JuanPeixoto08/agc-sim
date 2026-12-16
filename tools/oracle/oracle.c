@@ -15,6 +15,8 @@
  * Keys file: lines "<mct> <keycode-octal>" (mct in octal like all numbers here).
  * Once the CPU's MCT counter reaches <mct>, the code is put in input channel 015
  * and KEYRUPT1 (interrupt request 5) is raised, as yaAGC's socket layer does.
+ * Two codes are not keys: 0100 presses PRO and 0101 releases it (channel 032 bit 14,
+ * active low, no interrupt), matching Agc.setPro.
  *
  * "Instruction completed": agc_engine() is called once per MCT. A call completes
  * an instruction when it did not return early. Early returns are: unprogrammed
@@ -115,8 +117,13 @@ int main(int argc, char **argv)
 
       while (nextKey < nKeys && S.CycleCounter >= keyMct[nextKey])
         {
-          S.InputChannel[015] = keyCode[nextKey] & 077777;
-          S.InterruptRequests[5] = 1;
+          if (keyCode[nextKey] == 0100) S.InputChannel[032] &= ~020000;        /* PRO down: active low */
+          else if (keyCode[nextKey] == 0101) S.InputChannel[032] |= 020000;    /* PRO up */
+          else
+            {
+              S.InputChannel[015] = keyCode[nextKey] & 077777;
+              S.InterruptRequests[5] = 1;
+            }
           nextKey++;
         }
 

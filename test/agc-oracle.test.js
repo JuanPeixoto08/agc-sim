@@ -120,11 +120,10 @@ function runAgc(rope, keys = []) {
   while (agc.mct < MCT_RUN) {
     if (unmodeledWord(agc.cpu.peekWord(), agc.cpu.extend)) break;
     while (nextKey < keys.length && agc.mct >= keys[nextKey][0]) agc.pressKey(keys[nextKey++][1]);
-    agc.step();
-    if (agc.cpu.entered) {
-      const name = RUPT_NAMES[e[5]] ?? `0${e[5].toString(8)}`;
+    agc.step();   // one row of the oracle's trace: an interrupt entry is folded into the first handler instruction
+    if (agc.lastEntry) {
+      const name = RUPT_NAMES[agc.lastEntry] ?? `0${agc.lastEntry.toString(8)}`;
       entries[name] = (entries[name] ?? 0) + 1;
-      continue;
     }
     rows.push([agc.mct, e[5], e[0], e[1], e[2], e[3], e[4], e[6]]);
   }

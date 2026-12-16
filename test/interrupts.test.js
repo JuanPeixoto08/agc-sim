@@ -151,8 +151,7 @@ test('DOWNRUPT convention: pending after reset, and again 20 ms after both 034 a
   const agc = new Agc();
   assert.equal(agc.cpu.pendingRupts.has(RUPT.DOWN), true);
   agc.step();                                    // taken on the first cycle
-  assert.equal(agc.cpu.entered, true);
-  assert.equal(agc.cpu.z, 0o4040);
+  assert.equal(agc.lastEntry, 0o4040);
   assert.equal(agc.cpu.pendingRupts.has(RUPT.DOWN), false);
   agc.cpu.inIsr = false;
 
@@ -175,6 +174,5 @@ test('KEYRUPT1 goes to 04024 with the key code on channel 015', () => {
   agc.pressKey(0o31);
   assert.equal(agc.channels.read(0o15), 0o31);
   agc.step();
-  assert.equal(agc.cpu.entered, true);
-  assert.equal(agc.cpu.z, 0o4024);
+  assert.equal(agc.lastEntry, 0o4024);
 });

@@ -11,7 +11,8 @@ const IN31 = 0o31, IN32 = 0o32;
 
 const SCALER_STEP = 3;         // each MCT adds 3 to the scaler counter
 const SCALER_TICK = 80;        // and every 80 is one scaler tick: 1/3200 s
-// 20 ms in MCTs; DOWNRUPT follows the second of channels 034 and 035 by this long (doc 9.7).
+// DOWNRUPT follows the second of channels 034 and 035 by this many MCT. 20 ms is 1706.7 MCT; 1707 is the
+// alignment measured against the oracle (1706 and 1708 both fall out of lockstep), not a plain conversion (doc 9.7).
 export const DOWNRUPT_DELAY = 1707;
 
 // PINC: counts up; +0 -> +1 is not special but -0 -> +1 is. Returns the new value, or -1 on overflow (to +0).
@@ -132,7 +133,7 @@ export class Timers {
     // raises RADARUPT. (yaAGC leaves RNRAD to its host; there is no radar data here.)
     if (this.radarGate === 9 && (s1 & 0o37) === 0o36) {
       this.radarGate = 0;
-      v[OUT13] &= ~RADAR_ACTIVITY;
+      this.channels.write(OUT13, v[OUT13] & ~RADAR_ACTIVITY);
       cpu.requestInterrupt(RUPT.RADAR);
     }
   }
@@ -156,7 +157,7 @@ export class Timers {
     const v = e[TIME6];
     if (v === 0 || v === 0o77777) {
       this.cpu.requestInterrupt(RUPT.T6);
-      this.channels.values[OUT13] &= ~T6_ENABLE;
+      this.channels.write(OUT13, this.channels.values[OUT13] & ~T6_ENABLE);   // yaAGC does this through CpuWriteIO
     } else {
       // Ones' complement: 1 + -1 is -0, so a positive count passes through -0 on its way down.
       e[TIME6] = (v & 0o40000) ? v + 1 : v === 1 ? 0o77777 : v - 1;

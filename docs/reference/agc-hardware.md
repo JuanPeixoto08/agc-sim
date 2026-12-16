@@ -616,3 +616,15 @@ Each alarm also sets a bit in channel 77 (`H:278-281`).
     hardware does this on read. It is observable only if code relies on bit 16 of L, which it should not.
 11. The **standby, warning filter, radar gate and HANDRUPT trap timings** are approximations, as the comments at
     `E:2085-2088,2200-2222` admit.
+
+### Findings from lockstep (Task 5)
+
+Found by comparing the JS machine with the oracle row for row. They refine or correct the sections above.
+
+- **Counter steals stretch the instruction (corrects §6.2, "never in the middle").** A scaler tick that steps a counter takes whole MCTs: k MCT for k increments (TIME1+TIME3 = 2, +1 if TIME1 overflows into TIME2, TIME4 = 1, TIME5 = 1, TIME6 = 1). The tick call at an instruction's first MCT delays the instruction. A tick that falls while a multi-MCT instruction is pending is serviced on its last MCT, before the effect. Either way the instruction completes k MCT later, and the counter has already changed when it runs. The scaler counts every MCT, steals included.
+- **DOWNRUPT delay is 1707 MCT** from the MCT that completes the 034/035 pair (either order). 20 ms is 1706.7 MCT; 1706 and 1708 fall out of lockstep.
+- **RADARUPT:** while ch13 bit 4 is set, each TIME5 tick (scaler phase 000) counts a gate. At 9, on the scaler phase 036, the gate resets, ch13 bit 4 clears and RADARUPT is requested. RNRAD is left to the host. **HANDRUPT:** writing ch13 bits 12, 13, 14 arms trap 31A (`ch31 & 077`), 31B (`& 07700`) or 32 (`ch32 & 01777`). A trap fires once, when its bits are not all ones, then disarms.
+- **TIME6:** DINC takes a positive count through -0 (1 + -1 = -0); finding +-0 requests T6RUPT and clears ch13 bit 15 through a normal channel write.
+- **MSU with A, L or Q as the operand** works on all 16 bits of A (overflow included): `d = A16 + ~X16 + 1` modulo 2^16, then the bit-15 fix-up. MSU A and MSU Q keep the 16-bit result; MSU L sign-extends bit 15 of it.
+- **DCA L / DCS L:** L is loaded first, then read as the high word *normalized* (overflow-corrected, sign-extended). A Q with overflow therefore gives A = normalized Q, not the raw Q.
+- Unmodeled in yaAGC-vs-JS lockstep: the IMU drive counters (047-054) are drained into output channels; channel 077 alarm bits are set even with alarms inhibited; DAS/DXCH/DCA/DCS with a zero field read outside memory.

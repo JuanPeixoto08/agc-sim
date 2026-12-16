@@ -25,21 +25,22 @@ test('reset is power-on: erasable cleared, channels 030-033 inverted-high, Z = 0
   assert.equal(agc.memory.read(0o4040), 0o14040);
 });
 
-test('step returns the MCTs used and advances mct; the first step is the DOWNRUPT entry plus an instruction', () => {
+test('step is one completed instruction: it returns the MCTs used, an interrupt entry folded in', () => {
   const agc = new Agc();
   const rope = new Uint16Array(36 * 1024);
   rope[2 * 1024 + 0o40] = 0o14040;
   agc.loadRope(rope);
   agc.reset();
-  assert.equal(agc.step(), 2);           // entry only: it is folded into the next trace row by the caller
-  assert.equal(agc.cpu.entered, true);
-  assert.equal(agc.cpu.z, 0o4040);
-  assert.equal(agc.step(), 1);           // TCF .
+  assert.equal(agc.step(), 3);           // DOWNRUPT entry (2) folded with the first handler instruction, TCF . (1)
+  assert.equal(agc.lastEntry, 0o4040);
   assert.equal(agc.cpu.entered, false);
+  assert.equal(agc.cpu.z, 0o4040);
   assert.equal(agc.mct, 3);
   assert.equal(agc.timers.cycle, 3);
+  assert.equal(agc.step(), 1);
+  assert.equal(agc.lastEntry, 0);
   assert.equal(agc.runMcts(1000), 1000);
-  assert.equal(agc.mct, 1003);
+  assert.equal(agc.mct, 1004);
 });
 
 test('setPro drives channel 032 bit 14 low while the key is down', () => {

@@ -14,6 +14,7 @@ export class Agc {
     this.cpu = new Cpu(this.memory, this.channels);
     this.timers = new Timers(this.memory, this.cpu, this.channels);
     this.mct = 0;              // MCTs since reset
+    this.lastEntry = 0;
     this.reset();
   }
 
@@ -35,14 +36,27 @@ export class Agc {
     this.memory.loadRope(rope);
   }
 
-  // Runs one instruction, or one interrupt entry, together with the MCTs that counter cycles steal around it
-  // (doc 6.2). Returns the MCTs used and advances the timers by them. An instruction takes effect on its last
-  // MCT, so counter cycles that fall before that are already done when it runs.
+  // Runs one instruction to completion, like one row of the oracle's trace. An interrupt entry (or EDRUPT)
+  // is folded in: the step takes the entry and the first handler instruction and returns the total MCTs.
+  // cpu.entered is informational (true if the last cycle was an entry); `lastEntry` is the vector taken, or 0.
+  // The timers advance by the MCTs returned, counter steals included (doc 6.2).
   step() {
+    this.lastEntry = 0;
+    let used = 0;
+    do {
+      used += this.cycle();
+      if (this.cpu.entered) this.lastEntry = this.memory.erasable[5];
+    } while (this.cpu.entered);
+    return used;
+  }
+
+  // One instruction cycle or interrupt entry, with the counter cycles that steal MCTs around it. An instruction
+  // takes effect on its last MCT, so counter cycles that fall before that are already done when it runs.
+  cycle() {
     const { cpu, timers } = this;
     const start = timers.cycle;
     while (timers.call() > 0);            // counter cycles ahead of the first MCT
-    let rest = cpu.begin() - 1;                 // interrupt check and decode on the first MCT
+    let rest = cpu.begin() - 1;           // interrupt check and decode on the first MCT
     while (rest > 0) {
       if (timers.call() === 0) rest--;
     }

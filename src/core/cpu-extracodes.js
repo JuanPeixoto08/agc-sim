@@ -208,7 +208,8 @@ function doubleLoad(complement) {
     if (isEditing(lo)) cpu.writeBack(lo, vLo);
     const xLo = lo < 3 ? vLo : signExtend(vLo);
     e[L] = complement ? ~xLo & MASK16 : xLo;
-    const vHi = cpu.mem.read(hi);
+    // L was just loaded; as the high word it is read normalized (overflow-corrected, then sign-extended), as yaAGC does.
+    const vHi = hi === L ? signExtend(overflowCorrect(e[L])) : cpu.mem.read(hi);
     if (isEditing(hi)) cpu.writeBack(hi, vHi);
     const xHi = hi < 3 ? vHi : signExtend(vHi);
     e[A] = complement ? ~xHi & MASK16 : xHi;
