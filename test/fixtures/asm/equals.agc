@@ -1,0 +1,47 @@
+# Parity fixture: "=" and EQUALS chains, offsets, K+1 forms with offsets.
+$inc-registers.agc
+TEN		=	10
+ELEVEN		EQUALS	TEN +1
+TWELVE		EQUALS	ELEVEN 1
+ALIAS		EQUALS	ELEVEN
+BIG		EQUALS	4321
+BIGC		=	4321
+SW		=	1500
+CHAN		=	ELEVEN
+
+		SETLOC	4000
+HERE		EQUALS
+NEXT		EQUALS	+2
+		CA	TEN
+		CA	ELEVEN
+		CA	TWELVE
+		CA	ALIAS
+		CA	BIG
+		CA	BIGC
+		CA	SW
+		TS	SW
+		DXCH	TEN
+		DXCH	TEN +2
+		DAS	ELEVEN -1
+		EXTEND
+		DCA	BIG
+		EXTEND
+		DCA	BIGC		# a constant >= 1400 is not advanced by K+1
+		EXTEND
+		DCS	DATA +2
+		EXTEND
+		WRITE	CHAN
+		INDEX	TEN
+		INDEX	SW
+		TC	HERE
+		TC	NEXT
+		TCF	DATA2 -1
+		CA	DATA +1
+		CA	DATA + 2
+		CA	DATA 3
+LAST		EQUALS	DATA2
+		TC	LAST
+DATA		OCT	1
+		OCT	2
+DATA2		OCT	3
+		OCT	4

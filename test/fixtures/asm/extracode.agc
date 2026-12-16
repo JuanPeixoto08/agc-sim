@@ -1,0 +1,59 @@
+# Parity fixture: every extracode once, each after an explicit EXTEND.
+$inc-registers.agc
+CH11		EQUALS	11
+
+		SETLOC	4000
+		EXTEND
+		READ	CH11
+		EXTEND
+		WRITE	12
+		EXTEND
+		RAND	13
+		EXTEND
+		WAND	14
+		EXTEND
+		ROR	15
+		EXTEND
+		WOR	30
+		EXTEND
+		RXOR	32
+		EXTEND
+		EDRUPT	0
+		EXTEND
+		DV	VAR
+		EXTEND
+		BZF	THERE
+		EXTEND
+		MSU	VAR
+		EXTEND
+		QXCH	VAR
+		EXTEND
+		AUG	VAR
+		EXTEND
+		DIM	VAR
+		EXTEND
+		DCA	DCON		# K+1
+		EXTEND
+		DCS	DCON		# K+1
+		EXTEND
+		INDEX	DCON		# 12-bit INDEX keeps the extracode flag
+		DCA	DCON
+		EXTEND
+		SU	VAR
+		EXTEND
+		BZMF	THERE
+		EXTEND
+		MP	DCON
+		EXTEND
+		SQUARE
+		EXTEND
+		DCOM
+		EXTEND
+		ZQ
+		INDEX	VAR		# basic INDEX before an extracode
+		TC	THERE
+THERE		TCF	THERE
+
+DCON		2DEC	12345 B-28
+		SETLOC	61
+VAR		ERASE

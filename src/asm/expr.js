@@ -77,7 +77,9 @@ function scaleFactor(token) {
 // (yaYUL's listing prints a B-14/B-28 default, which does not alter the word).
 export function parseDecimalConstant(text, double = false) {
   const fail = (message) => ({ words: [], error: message });
-  const s = String(text ?? '').replace(/\s+/g, '');
+  // A "D" right after an integer is allowed (yaYUL reads DEC with strtod, and
+  // DEC numbers are always decimal anyway): "10D" is 10.
+  const s = String(text ?? '').replace(/\s+/g, '').replace(/^([+-]?\d+)D(?=[EB]|$)/, '$1');
   if (s === '') return fail('Operand is missing');
   const m = /^([+-]?(?:\d+\.?\d*|\.\d+)?)((?:[EB][+-]?\d+){0,2})$/.exec(s);
   if (!m || (m[1] === '' && m[2] === '') || m[1] === '+' || m[1] === '-') {

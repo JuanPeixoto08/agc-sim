@@ -1,0 +1,12 @@
+# Register names shared by the parity fixtures (included with $).
+A		EQUALS	0
+L		EQUALS	1
+Q		EQUALS	2
+EB		EQUALS	3
+FB		EQUALS	4
+Z		EQUALS	5
+BB		EQUALS	6
+ARUPT		EQUALS	10
+LRUPT		EQUALS	11
+QRUPT		EQUALS	12
+CYR		EQUALS	20
