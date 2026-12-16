@@ -25,43 +25,39 @@ function lookup(symbols, name) {
   return typeof v === 'number' ? v : undefined;
 }
 
-// Resolves one blank-free expression; returns { value } or { error, unknown? }.
-function resolve(s, symbols, here, leading) {
-  if (s === '') return { error: 'Missing operand' };
-  const n = parseNumber(s);
-  if (n !== null) {
-    if (/^[+-]/.test(s) && leading) {
-      if (typeof here !== 'number') return { error: `Relative operand "${s}" needs a location counter` };
-      return { value: here + n };
-    }
-    return { value: n };
-  }
-  const sym = lookup(symbols, s);
-  if (sym !== undefined) return { value: sym };
-  // Try "left +/- term", rightmost operator first.
-  let numericTailFailure = null;
-  for (let i = s.length - 1; i > 0; i--) {
-    if (s[i] !== '+' && s[i] !== '-') continue;
-    const right = resolve(s.slice(i + 1), symbols, here, false);
-    if (right.error) continue;
-    const left = resolve(s.slice(0, i), symbols, here, leading);
-    if (!left.error) return { value: left.value + (s[i] === '-' ? -right.value : right.value) };
-    if (!numericTailFailure) numericTailFailure = left;
-  }
-  if (numericTailFailure) return numericTailFailure;
-  if (!/^[A-Za-z0-9+\-/_.$*]+$/.test(s)) return { error: `Cannot parse operand "${s}"` };
-  return { error: `Unknown symbol "${s}"`, unknown: s };
-}
-
 // evalExpr(text, symbols, here) -> { value, error?, unknown? }
+// yaYUL-strict: the first whitespace token is a number, a relative "+N"/"-N",
+// or ONE whole symbol (symbols may contain + - /, and are never split). An
+// optional second token, if numeric, is an offset ("LBL +3", "LBL -1", "LBL 3").
+// "LBL+3" without a space is therefore an unknown symbol.
 // symbols: Map<string, number> (or plain object); here: location counter.
 // On failure value is 0 and error is set; `unknown` names the missing symbol.
 export function evalExpr(text, symbols, here) {
-  const s = String(text ?? '').trim().replace(/\s*([+-])\s*/g, '$1').replace(/\s+/g, ' ');
-  if (/ /.test(s)) return { value: 0, error: `Cannot parse operand "${String(text).trim()}"` };
-  const r = resolve(s, symbols, here, true);
-  if (r.error) return { value: 0, error: r.error, ...(r.unknown ? { unknown: r.unknown } : {}) };
-  return { value: r.value };
+  const fail = (error, unknown) => ({ value: 0, error, ...(unknown ? { unknown } : {}) });
+  const tokens = String(text ?? '').trim().split(/\s+/).filter((t) => t !== '');
+  if (tokens.length === 0) return fail('Missing operand');
+  if (tokens.length > 2) return fail(`Cannot parse operand "${tokens.join(' ')}"`);
+  const first = tokens[0];
+  let value;
+  const n = parseNumber(first);
+  if (n !== null) {
+    if (/^[+-]/.test(first)) {
+      if (typeof here !== 'number') return fail(`Relative operand "${first}" needs a location counter`);
+      value = here + n;
+    } else {
+      value = n;
+    }
+  } else {
+    const sym = lookup(symbols, first);
+    if (sym === undefined) return fail(`Unknown symbol "${first}"`, first);
+    value = sym;
+  }
+  if (tokens.length === 2) {
+    const off = parseNumber(tokens[1]);
+    if (off === null) return fail(`Bad offset "${tokens[1]}" in operand "${tokens.join(' ')}"`);
+    value += off;
+  }
+  return { value };
 }
 
 function scaleFactor(token) {
@@ -107,6 +103,8 @@ export function parseDecimalConstant(text, double = false) {
     }
     if (x >= 0.5 && value < Math.pow(2, bits) - 1) value += 1;
   }
+  const limit = double ? 0x0fffffff : 0x3fff;
+  if (value > limit) return fail(`Decimal constant "${String(text).trim()}" is out of range (maximum ${limit})`);
   if (double) {
     let lo = value % 0x4000;
     let hi = Math.floor(value / 0x4000) % 0x4000;

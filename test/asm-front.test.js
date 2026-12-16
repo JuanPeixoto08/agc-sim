@@ -59,14 +59,34 @@ test('expressions', () => {
   assert.deepEqual(evalExpr('17', syms, 0), { value: 0o17 });
   assert.deepEqual(evalExpr('19', syms, 0), { value: 19 });
   assert.deepEqual(evalExpr('LBL +3', syms, 0), { value: 0o2003 });
-  assert.deepEqual(evalExpr('LBL+3', syms, 0), { value: 0o2003 });
-  assert.deepEqual(evalExpr('LBL - 1', syms, 0), { value: 0o1777 });
+  assert.deepEqual(evalExpr('LBL 3', syms, 0), { value: 0o2003 });
+  assert.deepEqual(evalExpr('LBL -1', syms, 0), { value: 0o1777 });
   assert.deepEqual(evalExpr('-1', syms, 0o4100), { value: 0o4077 });
   assert.deepEqual(evalExpr('+2', syms, 0o4100), { value: 0o4102 });
   assert.deepEqual(evalExpr('MAXP-1', syms, 0), { value: 0o37776 });
   assert.deepEqual(evalExpr('S+1', syms, 0), { value: 1 });
   assert.deepEqual(evalExpr('-1CHK', syms, 0o4100), { value: 0o7565 });
-  assert.deepEqual(evalExpr('LBL+10D', syms, 0), { value: 0o2012 });
+  assert.deepEqual(evalExpr('LBL +10D', syms, 0), { value: 0o2012 });
+});
+
+test('symbols containing + or - are never split', () => {
+  const syms = new Map([['MAXP', 0o37777], ['LBL', 0o2000]]);
+  const r = evalExpr('MAXP-1', syms, 0);
+  assert.equal(r.unknown, 'MAXP-1');
+  assert.match(r.error, /MAXP-1/);
+  const r2 = evalExpr('LBL+3', syms, 0);
+  assert.equal(r2.unknown, 'LBL+3');
+  assert.ok(r2.error);
+});
+
+test('read errors are distinct from not found', () => {
+  const files = { 'A.agc': '$B.agc\n' };
+  const rd = (n) => {
+    if (n in files) return files[n];
+    throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+  };
+  const l = loadSource('A.agc', rd);
+  assert.match(l[0].error, /Cannot read include file "B\.agc".*permission denied/);
 });
 
 test('unknown symbol', () => {
@@ -74,7 +94,8 @@ test('unknown symbol', () => {
   assert.match(r.error, /NOSUCH/);
   assert.equal(r.unknown, 'NOSUCH');
   assert.match(evalExpr('FOO', new Map(), 0).error, /Unknown symbol "FOO"/);
-  assert.match(evalExpr('A B', new Map(), 0).error, /A B/);
+  assert.equal(evalExpr('A B', new Map(), 0).unknown, 'A');
+  assert.ok(evalExpr('LBL +3 4', new Map([['LBL', 1]]), 0).error);
 });
 
 test('decimal constants', () => {
@@ -85,6 +106,9 @@ test('decimal constants', () => {
   assert.deepEqual(parseDecimalConstant('21911761 B-28', true).words, [0o02471, 0o14321]);
   assert.deepEqual(parseDecimalConstant('.5 B0').words, [0o20000]);
   assert.ok(parseDecimalConstant('abc').error);
+  assert.match(parseDecimalConstant('99999').error, /out of range/);
+  assert.match(parseDecimalConstant('268435456', true).error, /out of range/);
+  assert.deepEqual(parseDecimalConstant('16383').words, [0o37777]);
 });
 
 test('opcode table shape', () => {

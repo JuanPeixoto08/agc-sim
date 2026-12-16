@@ -33,7 +33,8 @@ function load(name, readFile, out, stack) {
   try {
     text = readFile(name);
   } catch (e) {
-    return false;
+    const notFound = e && (e.code === 'ENOENT' || e.code === undefined);
+    return notFound ? false : { failed: e.message || String(e) };
   }
   if (typeof text !== 'string') return false;
   const rows = text.replace(/\r/g, '').split('\n');
@@ -50,7 +51,8 @@ function load(name, readFile, out, stack) {
         stack.push(inc);
         const ok = load(inc, readFile, out, stack);
         stack.pop();
-        if (!ok) out.push(errorLine(name, lineNo, `Include file "${inc}" not found`));
+        if (ok && ok.failed) out.push(errorLine(name, lineNo, `Cannot read include file "${inc}": ${ok.failed}`));
+        else if (!ok) out.push(errorLine(name, lineNo, `Include file "${inc}" not found`));
       }
       return;
     }
@@ -64,8 +66,8 @@ function load(name, readFile, out, stack) {
 // label and op). A failing include yields a line with an `error` field.
 export function loadSource(mainName, readFile) {
   const out = [];
-  if (!load(mainName, readFile, out, [mainName])) {
-    out.push(errorLine(mainName, 0, `Source file "${mainName}" not found`));
-  }
+  const ok = load(mainName, readFile, out, [mainName]);
+  if (ok && ok.failed) out.push(errorLine(mainName, 0, `Cannot read source file "${mainName}": ${ok.failed}`));
+  else if (!ok) out.push(errorLine(mainName, 0, `Source file "${mainName}" not found`));
   return out;
 }
