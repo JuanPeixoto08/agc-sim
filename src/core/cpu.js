@@ -1,3 +1,4 @@
+import { installExtracodes } from './cpu-extracodes.js';
 import { MASK15, MASK16, signExtend, overflowCorrect, add16, overflowOf } from './word.js';
 
 // AGC Block II CPU: basic instructions, implied instructions and MCT timing.
@@ -38,6 +39,7 @@ export class Cpu {
     this.nextZ = 0o4000;
     this.keepZ = false;        // RESUME leaves NextZ untruncated
     this.deferred = [];        // bank-register writes, applied at instruction end
+    this.entered = false;
   }
 
   get z() { return this.mem.erasable[Z]; }
@@ -51,9 +53,14 @@ export class Cpu {
     return this.channels.read(ch);
   }
 
+  // A CPU write. Some channels transform the value on the way in (doc 7.1).
   writeChannel(ch, v) {
     if (ch === 1) this.mem.erasable[L] = v & MASK16;
     else if (ch === 2) this.mem.erasable[Q] = v & MASK16;
+    else if (ch === 0o7) this.channels.write(ch, v & 0o160);
+    else if (ch === 0o13) this.channels.write(ch, v & 0o43777);
+    else if (ch === 0o33) this.channels.write(ch, this.channels.read(ch) | 0o76000);
+    else if (ch === 0o77) this.channels.write(ch, 0);
     else this.channels.write(ch, v);
   }
 
@@ -82,6 +89,7 @@ export class Cpu {
   // Store a 15-bit value.
   put(addr, v15) {
     addr &= 0o7777;
+    if (addr >= 0o1400 && addr < 0o2000 && ((this.mem.erasable[EB] >> 8) & 7) * 256 + (addr & 0o377) === Z) addr = Z;   // Z through the erasable window with EB = 0
     if (addr === Z) this.nextZ = v15 & MASK15;
     else if (addr === EB || addr === FB || addr === BB) this.deferred.push(addr, v15);
     else this.mem.write(addr, v15);
@@ -125,8 +133,9 @@ export class Cpu {
 
   // Executes one instruction (or one interrupt entry); returns the MCTs used.
   step() {
+    this.entered = false;      // true when this step was an interrupt entry rather than an instruction
     const entry = this.takeInterrupt();
-    if (entry) return entry;
+    if (entry) { this.entered = true; return entry; }
 
     const mem = this.mem;
     const ext = this.extend;
@@ -181,11 +190,13 @@ export class Cpu {
 // ---- dispatch tables, indexed by word >> 10 (opcode and quarter code) ------
 
 const BASIC = new Array(32).fill(null);
-const EXTRACODES = new Array(32).fill(null);   // filled in by Task 4 (plus INDEX below)
+const EXTRACODES = new Array(32).fill(null);   // see cpu-extracodes.js (plus INDEX below)
 const defineBasic = (opcode, qc, fn) => { BASIC[(opcode << 2) | qc] = fn; };
 const defineExtra = (opcode, qc, fn) => { EXTRACODES[(opcode << 2) | qc] = fn; };
 // Opcodes whose address field is K12 use all four quarter codes.
 const defineBasicK12 = (opcode, fn) => { for (let qc = 0; qc < 4; qc++) defineBasic(opcode, qc, fn); };
+
+installExtracodes(defineExtra);
 
 const k10 = (w) => w & 0o1777;
 const k12 = (w) => w & 0o7777;
