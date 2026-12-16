@@ -6,8 +6,17 @@ import { KEYCODES, DIGIT_CODES, RELAY_LAYOUT, decodeRelayWord, DskyModel } from 
 import { RUPT } from '../src/core/cpu.js';
 import { TIME1, TIME2, TIME3, TIME4, TIME5, TIME6 } from '../src/core/timers.js';
 import { disassemble } from '../src/core/disasm.js';
+import { parseBin } from '../src/core/binfile.js';
 
 export const MAIN_NAME = 'editor.agc';
+
+// The real Apollo 11 Lunar Module software, assembled by yaYUL (see web/roms/README.md).
+export const LUMINARY = {
+  path: 'roms/Luminary099.bin',
+  title: 'Luminary099',
+  hint: 'Luminary099 (Apollo 11 LM) is running. Try VERB 3 5 ENTR (lamp test), then RSET; VERB 1 6 NOUN 3 6 ENTR (mission clock); VERB 0 5 NOUN 0 9 ENTR (alarm codes). PROG is lit because there is no IMU to align yet.',
+};
+const ROPE_BYTES = 36 * 1024 * 2;
 export const SPEEDS = { '0.1x': 0.1, '1x': 1, '10x': 10, 'Max': Infinity };
 
 // The shortest correct bare-metal program that lights PROG 11. It owns its vectors and stays alarm-safe: a
@@ -191,6 +200,7 @@ export class Controller {
     this.runner = new Runner(this.agc, opts);
     this.symbols = new Map();
     this.lastResult = null;
+    this.loaded = null;   // title of a booted rope image, or null when the editor's program is loaded
   }
 
   get running() { return this.runner.running; }
@@ -212,9 +222,22 @@ export class Controller {
     if (res.ok) {
       this.runner.load(res.rope);
       this.symbols = res.symbols;
+      this.loaded = null;
     }
     this.lastResult = { ok: res.ok, errors, warnings, symbols: res.symbols };
     return this.lastResult;
+  }
+
+  // Loads a ready-made rope image (a yaYUL .bin, e.g. Luminary099) in place of the editor's program:
+  // machine reset, paused, no symbols. Throws on bytes that are not a 36-bank rope.
+  bootRope(bytes, title) {
+    if (!(bytes instanceof Uint8Array) || bytes.length !== ROPE_BYTES) {
+      throw new Error(`${title} is not a rope image (expected ${ROPE_BYTES} bytes)`);
+    }
+    this.runner.pause();
+    this.runner.load(parseBin(bytes));
+    this.symbols = new Map();
+    this.loaded = title;
   }
 
   run() { this.runner.start(); }

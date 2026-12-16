@@ -49,6 +49,19 @@ The script builds `yaYUL.exe`, `oracle.exe` and the Validation and Luminary099 r
 git and gcc, and expects the Luminary099 sources from https://github.com/chrislgarry/Apollo-11 in `../apollo-11`
 (see the header of the script). It is safe to re-run.
 
+## Talk to the real Apollo 11 computer
+
+Press **Boot Luminary099** under the DSKY. It loads the actual Lunar Module flight software of Apollo 11
+(`web/roms/Luminary099.bin`, see `web/roms/README.md`) and starts it. Then type on the DSKY the way the crew did,
+VERB + NOUN + ENTR:
+
+- `VERB 3 5 ENTR`: lamp test, every display shows 8 and every lamp lights. `RSET` clears it.
+- `VERB 1 6 NOUN 3 6 ENTR`: the mission clock (R1 hours, R2 minutes, R3 seconds), updating live.
+- `VERB 0 5 NOUN 0 9 ENTR`: the program alarm codes.
+
+The PROG lamp is lit after boot because there is no inertial platform (IMU) to align yet: simulating the
+spacecraft around the computer is Level 3. Press Assemble to go back to your own program.
+
 ## Your first program
 
 1. Run `npm start`.
@@ -88,5 +101,5 @@ The Night Watchman, TC Trap and Rupt Lock alarms are not modeled by our CPU yet.
 
 ## What's next
 
-- Level 2: run the real Luminary flight software with the DSKY, including the alarms.
+- Level 2: the real Luminary flight software already boots and answers the DSKY (Boot Luminary099); next come the restart alarms, symbols from the listing, and the programs that need an IMU.
 - Level 3: a simulated descent to the lunar surface.

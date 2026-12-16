@@ -1,5 +1,5 @@
 // Thin DOM layer over controller.js: it renders and forwards events. Machine logic lives in the tested modules.
-import { Controller, DEFAULT_PROGRAM, EditorDoc, AUTOSAVE_KEY, CONFIRM_REPLACE, referenceData, parseExamplesIndex, mergeGutterMarks } from './controller.js';
+import { Controller, LUMINARY, DEFAULT_PROGRAM, EditorDoc, AUTOSAVE_KEY, CONFIRM_REPLACE, referenceData, parseExamplesIndex, mergeGutterMarks } from './controller.js';
 import { createDskyView, KEY_BINDINGS, LEGEND } from './dsky-view.js';
 
 const $ = (id) => document.getElementById(id);
@@ -151,6 +151,7 @@ function doAssemble() {
   const res = ctl.assemble(src.value);
   showMessages(res);
   if (res.ok) {
+    $('boot-hint').hidden = true;
     renderSymbols();
     setStatus(`Assembled: ${res.symbols.size} symbols${ctl.running ? ', running' : ', paused'}`, 'good');
   } else {
@@ -161,6 +162,25 @@ function doAssemble() {
 
 // ---- Buttons --------------------------------------------------------------
 $('btn-assemble').addEventListener('click', doAssemble);
+$('btn-luminary').addEventListener('click', bootLuminary);
+
+// Boots the shipped Luminary099 rope and starts it. The editor text is left alone: Assemble switches back.
+async function bootLuminary() {
+  try {
+    const res = await fetch(LUMINARY.path);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    ctl.bootRope(new Uint8Array(await res.arrayBuffer()), LUMINARY.title);
+  } catch (err) {
+    setStatus(`Could not boot ${LUMINARY.title}: ${err.message}`, 'bad');
+    return;
+  }
+  renderSymbols();
+  ctl.run();
+  $('boot-hint').textContent = LUMINARY.hint;
+  $('boot-hint').hidden = false;
+  setStatus(`${LUMINARY.title} running; press Assemble to go back to your program`, 'good');
+  renderDebug(true);
+}
 $('btn-run').addEventListener('click', () => { ctl.run(); setStatus('Running'); });
 $('btn-pause').addEventListener('click', () => { ctl.pause(); setStatus('Paused'); renderDebug(true); });
 $('btn-step').addEventListener('click', () => { ctl.step(); setStatus('Paused (stepped)'); renderDebug(true); });

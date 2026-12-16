@@ -121,3 +121,12 @@ test('reset mid-run: Z back at 4000, TIME1 zero, DSKY blank, log empty', () => {
   assert.ok(dsky.state.prog.every((d) => d === null));
   assert.equal(runner.channelLog.length, 0);
 });
+
+test('channel log leaves out the superbank register and downlink telemetry, which Luminary writes constantly', async () => {
+  const { Agc } = await import('../src/core/agc.js');
+  const { Runner } = await import('../src/runner.js');
+  const agc = new Agc();
+  const runner = new Runner(agc);
+  for (const ch of [0o07, 0o34, 0o35, 0o10, 0o11]) agc.channels.write(ch, 1);
+  assert.deepEqual(runner.channelLog.map((e) => e.ch), [0o10, 0o11]);
+});

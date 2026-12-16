@@ -6,6 +6,10 @@ export const MCT_PER_MS = 85.3333;   // 1 MCT = 11.71875 us
 const WALL_BUDGET_MS = 50;           // real time one tick() may spend running
 const CHUNK_MCTS = 2048;             // MCTs between wall-clock checks
 const LOG_SIZE = 500;
+// Channels kept out of the log: the derived V/N flash phase (0163), the superbank register (07, memory banking
+// rather than I/O) and downlink telemetry (034/035). Luminary writes these hundreds of times a second, which would
+// evict every DSKY write from the 500-entry log within a fraction of a second.
+const UNLOGGED = new Set([CH_FLASH, 0o07, 0o34, 0o35]);
 
 export class Runner {
   // now: clock that paces emulated time (injectable for tests). wall: clock for the 50 ms cap (always real by default).
@@ -50,7 +54,7 @@ export class Runner {
   }
 
   #record(ch, value) {
-    if (ch === CH_FLASH) return;   // derived flash-phase signal, not a program write: it would flood and evict the log
+    if (UNLOGGED.has(ch)) return;
     const entry = { mct: this.agc.timers.cycle, ch, value };
     if (this.logCount < LOG_SIZE) this.log[(this.logStart + this.logCount++) % LOG_SIZE] = entry;
     else {

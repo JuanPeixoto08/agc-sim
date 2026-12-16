@@ -100,6 +100,9 @@ h2 { font: 600 11px var(--sans); letter-spacing: .12em; text-transform: uppercas
 .key:hover { border-color: #0b0b08; border-bottom-color: #0b0b08; background: #25261f; }
 .key.pressed, .key:active { background: #3a3c30; border-bottom-width: 1px; transform: translateY(3px); color: #fff; }
 .legend { margin: 0; color: var(--dim); font-size: 11px; }
+.boot-row { display: flex; align-items: center; gap: 8px; flex: none; }
+.boot-note { color: var(--dim); font-size: 11px; }
+.hint { margin: 0; padding: 5px 8px; border-left: 2px solid var(--accent); background: var(--panel); color: var(--text); font-size: 11px; line-height: 1.45; flex: none; }
 
 .refcard { border: 1px solid var(--line); background: var(--panel); flex: none; }
 .refcard summary { cursor: pointer; padding: 5px 8px; color: var(--accent); font: 600 11px var(--sans); letter-spacing: .1em; text-transform: uppercase; }
