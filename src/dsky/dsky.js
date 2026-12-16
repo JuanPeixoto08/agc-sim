@@ -130,3 +130,6 @@ export class DskyModel {
     };
   }
 }
+
+// The relay layout tables above, for the reference card in the web page (read-only views of the decode tables).
+export const RELAY_LAYOUT = Object.freeze({ ROW, REG_DIGITS, SIGN_ROWS, ROW14_LAMPS, CH11_LAMPS, CH11_FLASH });

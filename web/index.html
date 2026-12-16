@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AGC Block II Simulator</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <span class="brand">AGC BLOCK II</span>
+  <span class="sub">Apollo Guidance Computer simulator</span>
+  <span id="status" class="status">Ready</span>
+</header>
+<main class="layout">
+  <section class="panel editor-panel" aria-label="Source editor">
+    <div class="panel-head">
+      <h2>Source</h2>
+      <button id="btn-open" type="button">Open .agc</button>
+      <input id="file-open" type="file" accept=".agc,.txt,text/plain" hidden>
+      <select id="examples" aria-label="Examples"><option value="">Examples...</option></select>
+      <button id="btn-assemble" type="button" class="primary" title="Ctrl+Enter">Assemble</button>
+    </div>
+    <div class="editor">
+      <div id="gutter" class="gutter" aria-hidden="true"></div>
+      <textarea id="src" spellcheck="false" wrap="off" autocapitalize="off" autocomplete="off" aria-label="Assembly source"></textarea>
+    </div>
+    <div class="panel-head sub-head"><h2>Assembler messages</h2></div>
+    <ul id="errors" class="errors scroll"></ul>
+  </section>
+
+  <section class="dsky-col" aria-label="DSKY">
+    <div id="dsky"></div>
+    <p class="legend" id="legend"></p>
+    <details id="refcard" class="refcard">
+      <summary>Flight Data File: DSKY reference</summary>
+      <div id="refbody" class="refbody"></div>
+    </details>
+  </section>
+
+  <section class="panel debug-panel" aria-label="Debug panel">
+    <div class="panel-head">
+      <h2>Machine</h2>
+      <button id="btn-run" type="button">Run</button>
+      <button id="btn-pause" type="button">Pause</button>
+      <button id="btn-step" type="button">Step</button>
+      <button id="btn-reset" type="button">Reset</button>
+      <label class="speed">Speed
+        <select id="speed">
+          <option value="0.1x">0.1x</option><option value="1x" selected>1x</option>
+          <option value="10x">10x</option><option value="Max">Max</option>
+        </select>
+      </label>
+    </div>
+    <div class="regs" id="regs"></div>
+    <div class="next" id="next"></div>
+    <div class="panel-head sub-head">
+      <h2>Memory</h2>
+      <label>Bank <input id="mem-bank" value="0" size="3" spellcheck="false"></label>
+      <label>Addr <input id="mem-addr" value="4000" size="5" spellcheck="false"></label>
+      <button id="mem-go" type="button">Show</button>
+    </div>
+    <pre id="mem" class="mem"></pre>
+    <div class="split">
+      <div class="col">
+        <div class="panel-head sub-head"><h2>Symbols</h2><input id="sym-filter" placeholder="filter" size="8" spellcheck="false"></div>
+        <ul id="symbols" class="symbols scroll"></ul>
+      </div>
+      <div class="col">
+        <div class="panel-head sub-head"><h2>Channel log</h2><button id="log-clear" type="button">Clear</button></div>
+        <pre id="log" class="log scroll"></pre>
+      </div>
+    </div>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

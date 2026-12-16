@@ -3,7 +3,7 @@ import { RUPT } from './cpu.js';
 // Scaler, TIME1-TIME6 counters and the DOWNRUPT timer (doc 5, 6, 7.1, 8.1).
 // Time advances one MCT at a time through call(); the CPU is not involved except for interrupt requests.
 
-const TIME2 = 0o24, TIME1 = 0o25, TIME3 = 0o26, TIME4 = 0o27, TIME5 = 0o30, TIME6 = 0o31;
+export const TIME2 = 0o24, TIME1 = 0o25, TIME3 = 0o26, TIME4 = 0o27, TIME5 = 0o30, TIME6 = 0o31;
 const SCALER2 = 3, SCALER1 = 4, OUT13 = 0o13, DOWN1 = 0o34, DOWN2 = 0o35;
 const T6_ENABLE = 0o40000;     // channel 13 bit 15
 const RADAR_ACTIVITY = 0o10;   // channel 13 bit 4
