@@ -1,0 +1,106 @@
+// Real-time pacing, chunked execution and the channel log. Nothing here touches the DOM.
+import { DskyModel } from './dsky/dsky.js';
+
+export const MCT_PER_MS = 85.3333;   // 1 MCT = 11.71875 us
+const WALL_BUDGET_MS = 50;           // real time one tick() may spend running
+const CHUNK_MCTS = 2048;             // MCTs between wall-clock checks
+const LOG_SIZE = 500;
+
+export class Runner {
+  // now: clock that paces emulated time (injectable for tests). wall: clock for the 50 ms cap (always real by default).
+  constructor(agc, { now = () => performance.now(), wall = () => performance.now(), dsky } = {}) {
+    this.agc = agc;
+    this.dsky = dsky ?? new DskyModel(agc);
+    this.now = now;
+    this.wall = wall;
+    this.speed = 1;
+    this.running = false;
+    this.listeners = new Set();
+    this.last = null;      // clock reading at the previous tick
+    this.carry = 0;        // MCTs overshot by the last instruction, owed back next tick
+    this.log = new Array(LOG_SIZE);
+    this.logStart = 0;
+    this.logCount = 0;
+    agc.channels.onWrite((ch, value) => this.#record(ch, value));
+  }
+
+  get channelLog() {
+    const out = [];
+    for (let i = 0; i < this.logCount; i++) out.push(this.log[(this.logStart + i) % LOG_SIZE]);
+    return out;
+  }
+
+  clearLog() {
+    this.logStart = 0;
+    this.logCount = 0;
+  }
+
+  #record(ch, value) {
+    const entry = { mct: this.agc.timers.cycle, ch, value };
+    if (this.logCount < LOG_SIZE) this.log[(this.logStart + this.logCount++) % LOG_SIZE] = entry;
+    else {
+      this.log[this.logStart] = entry;
+      this.logStart = (this.logStart + 1) % LOG_SIZE;
+    }
+  }
+
+  onState(fn) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  #emit() {
+    for (const fn of this.listeners) fn();
+  }
+
+  start() {
+    if (this.running) return;
+    this.running = true;
+    this.last = this.now();
+    this.carry = 0;
+  }
+
+  pause() {
+    this.running = false;
+  }
+
+  // Runs the MCTs owed for the real time since the last tick. Returns the MCTs run.
+  tick() {
+    if (!this.running) return 0;
+    const t = this.now();
+    const elapsed = Math.max(0, t - (this.last ?? t));
+    this.last = t;
+    const owed = this.speed === Infinity ? Infinity : elapsed * MCT_PER_MS * this.speed + this.carry;
+    const began = this.wall();
+    let ran = 0;
+    let capped = false;
+    while (owed - ran >= 1) {
+      ran += this.agc.runMcts(Math.min(CHUNK_MCTS, Math.floor(owed - ran)));
+      if (owed - ran >= 1 && this.wall() - began >= WALL_BUDGET_MS) { capped = true; break; }
+    }
+    // A shortfall is dropped, never accumulated; only the instruction overshoot is carried.
+    this.carry = capped || owed === Infinity ? 0 : owed - ran;
+    if (ran > 0) this.#emit();
+    return ran;
+  }
+
+  stepInstruction() {
+    const used = this.agc.step();
+    this.#emit();
+    return used;
+  }
+
+  reset() {
+    this.agc.reset();
+    this.dsky.reset();
+    this.clearLog();
+    this.last = this.running ? this.now() : null;
+    this.carry = 0;
+    this.#emit();
+  }
+
+  load(rope) {
+    this.agc.loadRope(rope);
+    this.reset();
+  }
+}
