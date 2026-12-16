@@ -32,14 +32,16 @@ export function sumAdd(a, b) {
 //   sum   = sumAdd over words 0 .. n-1 (including the TC-self words)
 //   word  = sum >= +0 ? sumAdd(bank, ~sum) : sumAdd(~bank, ~sum)
 // A bank with no free slot for this is an error, as in yaYUL.
-export function addBuggerWords(rope, written, used, listing, errors, file) {
+// The error names the last source line that stored a word in the bank.
+export function addBuggerWords(rope, written, used, listing, errors) {
   for (let bank = 0; bank < ROPE_BANKS; bank++) {
     let n = used[bank];
     if (!(n > 0)) continue;
     const base = bank * 1024;
     const put = (word, auto) => {
       if (written[base + n] || rope[base + n] !== 0) {
-        errors.push({ file, lineNo: 0,
+        const last = listing.findLast((e) => e.bank === bank && e.file);
+        errors.push({ file: last?.file ?? null, lineNo: last?.lineNo ?? 0,
           message: `Bank ${o(bank, 2)} is full: no room for its bugger word at ${o(bank, 2)},${o(cpuAddress(bank, n), 4)}` });
         return false;
       }

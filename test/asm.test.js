@@ -117,6 +117,45 @@ test('symbol table uses CPU addresses', () => {
   assert.deepEqual(r.symbols.get('G'), { bank: 0o11, addr: 0o2000 });
 });
 
+test('messages for beginners', () => {
+  const only = (src) => {
+    const r = asm(src);
+    assert.equal(r.errors.length, 1, src);
+    return r.errors[0].message;
+  };
+  // Implied forms name themselves and the missing register.
+  assert.equal(only('\tSETLOC\t4000\nSUB\tRETURN\n'), 'RETURN means "TC Q", but Q is not defined: add "Q EQUALS 2"');
+  assert.equal(only('\tSETLOC\t4000\n\tCOM\n'), 'COM means "CS A", but A is not defined: add "A EQUALS 0"');
+  assert.equal(only('\tSETLOC\t4000\n\tDTCB\n'), 'DTCB means "DXCH Z", but Z is not defined: add "Z EQUALS 5"');
+  assert.equal(only('\tSETLOC\t1000\n\tNOOP\n'), 'NOOP means "CA A", but A is not defined: add "A EQUALS 0"');
+  // No SETLOC yet.
+  assert.equal(only('\tCA\tK\nK\tOCT\t5\n'), 'No location set: start the program with SETLOC 4000');
+  // Numbers outside the address space.
+  assert.equal(only('\tSETLOC\t4000\n\tCA\t200000\n'), 'Operand 200000 is out of range (0-117777)');
+  // Missing operands.
+  assert.equal(only('\tSETLOC\t4000\n\tINDEX\n'), 'INDEX operand is missing');
+  assert.equal(only('\tSETLOC\t4000\n\tEBANK=\n'), 'EBANK= operand is missing');
+  // Lower case.
+  assert.equal(only('\tSETLOC\t4000\n\tca\t5\n'), 'Unknown opcode "ca" (mnemonics are upper case: CA)');
+  assert.equal(only('\tsetloc\t4000\n'), 'Unknown opcode "setloc" (mnemonics are upper case: SETLOC)');
+  assert.equal(only('\tSETLOC\t4000\n\tfoo\t5\n'), 'Unknown opcode "foo"');
+});
+
+test('an instruction with no operand refers to itself, with a warning', () => {
+  const r = asm('\tSETLOC\t4000\n\tTC\n\tCA\n');
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(fixed(r.rope, 0o4000, 2), [0o4000, 0o34001]);
+  assert.deepEqual(r.warnings.map((w) => w.message), [
+    'TC has no operand; it refers to its own location',
+    'CA has no operand; it refers to its own location',
+  ]);
+});
+
+test('a full bank is reported on the last line that stored a word there', () => {
+  const r = asm('\tSETLOC\t27776\n\tOCT\t1\n\tOCT\t2\n\tSETLOC\t4000\n\tTC\t4000\n');
+  assert.deepEqual(r.errors, [{ file: 'T.agc', lineNo: 3, message: 'Bank 07 is full: no room for its bugger word at 07,3777' }]);
+});
+
 test('duplicate labels are errors', () => {
   const r = asm('\tSETLOC\t4000\nX\tOCT\t1\nX\tOCT\t2\n');
   assert.equal(r.ok, false);
@@ -190,6 +229,9 @@ function parityCheck(t, dir, main) {
   const expectFailure = main.startsWith('error-');
   if (expectFailure) {
     assert.equal(ours.ok, false, `${main}: our assembler accepted it`);
+    const want = /# expect error on line (\d+)/.exec(readFileSync(join(dir, main), 'utf8'));
+    assert.ok(want, `${main}: needs a "# expect error on line N" comment`);
+    assert.deepEqual(ours.errors.map((e) => [e.file, e.lineNo]), [[main, Number(want[1])]], `${main}: error lines`);
     assert.equal(theirs.rope, null, `${main}: yaYUL accepted it`);
     t.diagnostic(`${main}: rejected by both (${ours.errors.map((e) => `${e.lineNo}: ${e.message}`).join('; ')})`);
     return;
