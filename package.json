@@ -1,0 +1,12 @@
+{
+  "name": "agc-sim",
+  "version": "0.1.0",
+  "description": "Faithful Apollo Guidance Computer (Block II) emulator in plain JS",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test",
+    "start": "node scripts/serve.js"
+  }
+}
