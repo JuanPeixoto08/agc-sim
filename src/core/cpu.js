@@ -10,6 +10,13 @@ const EB_MASK = 0o3400, FB_MASK = 0o76000, BB_MASK = 0o76007;
 const ZRUPT = 0o15, BRUPT = 0o17;
 const TIME1 = 0o25, TIME2 = 0o24, TIME3 = 0o26, TIME4 = 0o27, TIME5 = 0o30;
 
+// Interrupt request numbers; the vector is 04000 + 4n and a lower n wins (doc 5.1).
+export const RUPT = { T6: 1, T5: 2, T3: 3, T4: 4, KEY1: 5, KEY2: 6, UP: 7, DOWN: 8, RADAR: 9, HAND: 10 };
+
+// MCTs per decode slot, indexed by word >> 10 (doc 3.2, 3.3). The handlers return the same numbers.
+const BASIC_COST = [1, 1, 1, 1, 2, 1, 1, 1, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2];
+const EXTRA_COST = [2, 2, 2, 2, 6, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 1, 1, 1, 3, 3, 3, 3];
+
 const PLUS_ONE16 = 1;
 const MINUS_ONE16 = 0o177776;
 
@@ -40,6 +47,8 @@ export class Cpu {
     this.keepZ = false;        // RESUME leaves NextZ untruncated
     this.deferred = [];        // bank-register writes, applied at instruction end
     this.entered = false;
+    this.latched = null;       // instruction decoded by begin(), run by finish()
+    this.handTraps = 0;        // HANDRUPT traps armed through channel 013 bits 12-14 (doc 7.1): 1 = 31A, 2 = 31B, 4 = 32
   }
 
   get z() { return this.mem.erasable[Z]; }
@@ -58,7 +67,11 @@ export class Cpu {
     if (ch === 1) this.mem.erasable[L] = v & MASK16;
     else if (ch === 2) this.mem.erasable[Q] = v & MASK16;
     else if (ch === 0o7) this.channels.write(ch, v & 0o160);
-    else if (ch === 0o13) this.channels.write(ch, v & 0o43777);
+    else if (ch === 0o13) {
+      // Bits 12-14 arm the HANDRUPT traps and cannot be read back.
+      this.handTraps |= (v >> 11) & 7;
+      this.channels.write(ch, v & 0o43777);
+    }
     else if (ch === 0o33) this.channels.write(ch, this.channels.read(ch) | 0o76000);
     else if (ch === 0o77) this.channels.write(ch, 0);
     else this.channels.write(ch, v);
@@ -133,29 +146,78 @@ export class Cpu {
     e[BB] &= BB_MASK;
   }
 
-  // Hook for interrupt entry (Task 5). Returns the MCTs used, or 0 if none was taken.
-  takeInterrupt() { return 0; }
+  // ---- interrupts (doc 5) ----------------------------------------------
 
-  // Executes one instruction (or one interrupt entry); returns the MCTs used.
-  step() {
-    this.entered = false;      // true when this step was an interrupt entry rather than an instruction
-    const entry = this.takeInterrupt();
-    if (entry) { this.entered = true; return entry; }
+  // Takes the highest-priority pending request (lowest number) off the list; 0 if there is none.
+  // Interrupt entry and EDRUPT share this.
+  takePending() {
+    let n = 0;
+    for (const r of this.pendingRupts) if (n === 0 || r < n) n = r;
+    if (n) this.pendingRupts.delete(n);
+    return n;
+  }
 
+  // The word the next fetch would execute, index applied, without side effects.
+  // After RESUME it is BRUPT, which already holds an indexed word.
+  peekWord() {
     const mem = this.mem;
-    const ext = this.extend;
-    this.extend = false;
+    if (this.substitute) return mem.erasable[BRUPT];
+    const at = mem.erasable[Z] & 0o7777;
+    // Fetching from A, L or Q runs their low 15 bits (SignExtend ignores bit 16).
+    return overflowCorrect(add16(signExtend(this.indexValue), signExtend(mem.read(at)))) & MASK15;
+  }
 
-    let word;
+  // Doc 5.2: not in an ISR, not inhibited, no EXTEND pending (a pending INDEX does not block),
+  // no overflow in A, the word about to run is not RELINT, INHINT or EXTEND, and a request is pending.
+  canInterrupt(word) {
+    return this.pendingRupts.size > 0 && !this.inIsr && !this.inhibit && !this.extend
+      && overflowOf(this.mem.erasable[A]) === 0 && word !== 3 && word !== 4 && word !== 6;
+  }
+
+  // Interrupt entry (doc 5.3): ZRUPT = address of the interrupted instruction + 1, BRUPT = its (indexed) word,
+  // Z = vector. A, L, Q and BB are not saved by the hardware.
+  enterInterrupt(word) {
+    const e = this.mem.erasable;
+    const n = this.takePending();
+    e[ZRUPT] = ((this.substitute ? e[Z] : e[Z] & 0o7777) + 1) & MASK15;
+    e[BRUPT] = word;
+    e[Z] = 0o4000 + 4 * n;
+    this.extend = false;
+    this.indexValue = 0;
+    this.substitute = false;
+    this.inIsr = true;
+    this.entered = true;
+  }
+
+  // First half of an instruction cycle: the interrupt check and decode, run at the start of the
+  // first MCT. Returns the MCTs the cycle will take (2 for an interrupt entry, which is performed here);
+  // an instruction takes effect in finish(), after the last of its MCTs.
+  begin() {
+    this.entered = false;
+    const word = this.peekWord();
+    if (this.canInterrupt(word)) {
+      this.enterInterrupt(word);
+      this.latched = null;
+      return 2;
+    }
+    const mcts = (this.extend ? EXTRA_COST : BASIC_COST)[word >> 10];
+    this.latched = { word, ext: this.extend, mcts };
+    return mcts;
+  }
+
+  // Second half: fetch and execute the instruction decoded by begin().
+  finish() {
+    const latched = this.latched;
+    if (!latched) return;
+    this.latched = null;
+    const mem = this.mem;
+    const { word, ext, mcts } = latched;
+    this.extend = false;
     if (this.substitute) {
       this.substitute = false;
-      word = mem.erasable[BRUPT];
       mem.erasable[Z] = (mem.erasable[Z] + 1) & MASK15;
     } else {
-      const at = mem.erasable[Z] & 0o7777;
-      // Fetching from A, L or Q runs their low 15 bits (SignExtend ignores bit 16).
-      word = overflowCorrect(add16(signExtend(this.indexValue), signExtend(mem.read(at)))) & MASK15;
-      mem.erasable[Z] = at + 1;
+      mem.erasable[Z] = (mem.erasable[Z] & 0o7777) + 1;
     }
     this.indexValue = 0;
     const eb0 = mem.erasable[EB], fb0 = mem.erasable[FB], bb0 = mem.erasable[BB];
@@ -166,15 +228,23 @@ export class Cpu {
     const table = ext ? EXTRACODES : BASIC;
     const handler = table[word >> 10];
     if (!handler) throw new Error(`unimplemented ${ext ? 'extracode' : 'instruction'} ${word.toString(8)}`);
-    const mcts = handler(this, word, ext);
+    // The handlers return their own MCT count; it must agree with the table the timing was planned from.
+    if (handler(this, word, ext) !== mcts) throw new Error(`MCT table mismatch for ${ext ? 'extracode' : 'instruction'} ${word.toString(8)}`);
 
     // End of instruction: Z, bank registers (BB wins), L normalization.
     mem.erasable[Z] = this.keepZ ? this.nextZ : this.nextZ & 0o7777;
     for (let i = 0; i < this.deferred.length; i += 2) mem.write(this.deferred[i], this.deferred[i + 1]);
     this.syncBanks(eb0, fb0, bb0);
     mem.erasable[L] = signExtend(overflowCorrect(mem.erasable[L]));
+  }
+
+  // Runs one instruction (or takes one interrupt entry); returns the MCTs used.
+  step() {
+    const mcts = this.begin();
+    this.finish();
     return mcts;
   }
+
   // INCR on a counter register that overflows: TIME1 carries into TIME2, the others request
   // their interrupt (T3RUPT, T4RUPT, T5RUPT). Timers proper belong to timers.js.
   counterOverflow(addr) {

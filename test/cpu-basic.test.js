@@ -313,6 +313,7 @@ test('channels 1 and 2 map to L and Q', () => {
 
 test('INCR overflow of a counter requests its interrupt', () => {
   const m = machine([0o24026, 0o24027, 0o24030], { erasable: { 0o26: 0o37777, 0o27: 0o37777, 0o30: 0o37777 } });
+  m.cpu.inhibit = true;   // keep the requests pending: an interrupt would be taken at the next boundary
   run(m, 3);
   assert.deepEqual([...m.cpu.pendingRupts].sort(), [2, 3, 4]);
   assert.equal(reg(m, 0o26), 0);

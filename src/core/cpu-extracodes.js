@@ -158,11 +158,15 @@ function msu(cpu, w) {
   const v = cpu.mem.read(k);
   if (isEditing(k)) cpu.writeBack(k, v);
   let d;
-  if (k < 3) d = overflowCorrect(e[A]) + (~v & MASK16) + 1;
-  else d = overflowCorrect(e[A]) + (~v & MASK15) + 1;
-  d &= MASK15;                                       // a carry out of bit 15 is dropped
+  if (k < 3) {
+    // With A, L or Q as the operand everything is 16 bits wide, A's overflow bit included (doc 3.3).
+    // MSU A and MSU Q keep all 16 bits of the result; MSU L sign-extends bit 15 (both checked against the oracle).
+    d = (e[A] + (~v & MASK16) + 1) & MASK16;
+  } else {
+    d = (overflowCorrect(e[A]) + (~v & MASK15) + 1) & MASK15;   // a carry out of bit 15 is dropped
+  }
   if (d & 0o40000) { d |= 0o100000; d -= 1; }       // two's complement result -> ones' complement
-  e[A] = k === Q ? d : signExtend(d & MASK15);      // MSU Q keeps bit 16 (doc 3.3)
+  e[A] = k === A || k === Q ? d : signExtend(d & MASK15);
   return 2;
 }
 
@@ -222,13 +226,10 @@ function su(cpu, w) {
 }
 
 // EDRUPT always enters the interrupt path (doc 5.3), whatever the inhibit state.
-// With nothing pending the vector is 0. The request/priority machinery belongs to Task 5;
-// here the pending set is consulted directly.
+// With nothing pending the vector is 0.
 function edrupt(cpu, w) {
   const e = cpu.mem.erasable;
-  let n = 0;
-  for (const r of cpu.pendingRupts) if (n === 0 || r < n) n = r;
-  if (n) cpu.pendingRupts.delete(n);
+  const n = cpu.takePending();
   e[ZRUPT] = e[Z] & MASK15;
   e[BRUPT] = w & MASK15;
   cpu.inIsr = true;

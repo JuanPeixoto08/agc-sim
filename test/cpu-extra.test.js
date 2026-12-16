@@ -212,6 +212,12 @@ test('MSU: modular subtract', () => {
   assert.equal(m.mct, 2);
 });
 
+test('MSU with A, L or Q works on all 16 bits, overflow of A included (oracle values)', () => {
+  assert.equal(reg(ext(0o20002, { [A]: 0o177777, [Q]: 0o54415 }), A), 0o123362);   // MSU Q: bit 16 of the result is kept
+  assert.equal(reg(ext(0o20001, { [A]: 0o47244, [L]: 0 }), A), 0o147243);          // MSU L: A is overflowed, bit 15 is sign-extended
+  assert.equal(reg(ext(0o20000, { [A]: 0o47244 }), A), 0);                          // MSU A: A - A
+});
+
 test('BZF branches on +-0 only; BZMF on zero or negative; both take 1 MCT', () => {
   const run = (word, a) => {
     const m = machine([EXTEND, word], { erasable: { [A]: a } });

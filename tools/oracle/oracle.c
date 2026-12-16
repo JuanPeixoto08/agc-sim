@@ -18,7 +18,9 @@
  *
  * "Instruction completed": agc_engine() is called once per MCT. A call completes
  * an instruction when it did not return early. Early returns are: unprogrammed
- * counter/timer cycles, ExtraDelay cycles, the waiting cycles of a multi-MCT
+ * counter/timer cycles (the call in which a scaler tick steps TIME1/3/4/5 or 6; the
+ * engine returns early from it, but the harness cannot see that, so it recognizes the
+ * tick phases itself), ExtraDelay cycles, the waiting cycles of a multi-MCT
  * instruction (PendFlag && PendDelay > 0), and GOJAM. The call that executes the
  * last MCT of an instruction leaves PendFlag == 0 and no new ExtraDelay.
  * Interrupt entry (2 MCT) is NOT printed as its own line; its cost is simply
@@ -108,7 +110,7 @@ int main(int argc, char **argv)
 
   while (done < maxInstr)
     {
-      int preExtra, prePend, preZ, skip, gojam;
+      int preExtra, prePend, preZ, preScaler, preCh13, skip, gojam;
       char reason[96];
 
       while (nextKey < nKeys && S.CycleCounter >= keyMct[nextKey])
@@ -121,6 +123,8 @@ int main(int argc, char **argv)
       preExtra = S.ExtraDelay;
       prePend = S.PendFlag && S.PendDelay > 0;
       preZ = S.Erasable[0][RegZ];
+      preScaler = S.ScalerCounter;
+      preCh13 = S.InputChannel[013];
       skip = preExtra > 0 || prePend;
       agc_engine(&S);
 
@@ -134,6 +138,14 @@ int main(int argc, char **argv)
           reasonText(reason, sizeof reason);
           printf("GOJAM %llo %s\n", (unsigned long long)S.CycleCounter, reason);
           continue;
+        }
+      /* A scaler tick (the scaler counter wrapped) that steps a counter takes the whole call: TIME1 and
+         TIME3 at phase 020 of SCALER1, TIME5 at 000, TIME4 at 010, and TIME6 on odd phases while enabled. */
+      if (S.ScalerCounter < preScaler)
+        {
+          int t = S.InputChannel[04] & 037;
+          if (t == 0 || t == 010 || t == 020 || ((S.InputChannel[04] & 1) && (preCh13 & 040000)))
+            continue;
         }
       /* Early return (timer cycle, multi-MCT start) or interrupt entry. */
       if (S.PendFlag || S.ExtraDelay > 0) continue;
