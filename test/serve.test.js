@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer } from '../scripts/serve.js';
+import { request } from 'node:http';
+import { startServer, MIME } from '../scripts/serve.js';
 
 let server, base;
 before(async () => {
@@ -9,16 +10,14 @@ before(async () => {
 });
 after(() => server.close());
 
-const raw = (path) => new Promise((resolve, reject) => {
-  // fetch() normalizes ../ away; use a raw socket request to keep the path as sent.
-  import('node:http').then(({ request }) => {
-    const req = request({ host: '127.0.0.1', port: server.address().port, path, method: 'GET' }, (res) => {
-      res.resume();
-      res.on('end', () => resolve(res));
-    });
-    req.on('error', reject);
-    req.end();
+// Raw request: fetch() normalizes ../ away and cannot set Host.
+const raw = (path, headers = {}) => new Promise((resolve, reject) => {
+  const req = request({ host: '127.0.0.1', port: server.address().port, path, method: 'GET', headers }, (res) => {
+    res.resume();
+    res.on('end', () => resolve(res));
   });
+  req.on('error', reject);
+  req.end();
 });
 
 test('GET /web/ serves HTML', async () => {
@@ -35,14 +34,37 @@ test('JS modules are served as text/javascript', async () => {
 
 test('.agc is text/plain and .css is text/css', async () => {
   assert.match((await fetch(`${base}/web/style.css`)).headers.get('content-type'), /text\/css/);
-  assert.equal((await fetch(`${base}/test/fixtures/asm/basic.agc`)).headers.get('content-type').split(';')[0], 'text/plain');
+  assert.match(MIME['.agc'], /^text\/plain/);
 });
 
 test('path traversal does not escape the root', async () => {
-  for (const p of ['/../package.json', '/%2e%2e/package.json', '/..%2f..%2fpackage.json', '/web/../../package.json']) {
-    const res = await raw(p);
-    assert.ok(res.statusCode === 404 || res.statusCode === 400 || res.statusCode === 403, `${p} -> ${res.statusCode}`);
+  for (const p of ['/../package.json', '/%2e%2e/package.json', '/..%2f..%2fpackage.json', '/web/../../package.json', '/web/..%5c..%5cpackage.json']) {
+    assert.equal((await raw(p)).statusCode, 404, p);
   }
+});
+
+test('only web/ and src/ are served', async () => {
+  for (const p of ['/package.json', '/.git/config', '/web/.hidden', '/src/.env', '/test/serve.test.js', '/docs/reference/agc-hardware.md']) {
+    assert.equal((await raw(p)).statusCode, 404, p);
+  }
+});
+
+test('a Host that is not loopback:port is rejected (DNS rebinding)', async () => {
+  assert.equal((await raw('/web/', { Host: 'evil.example:8069' })).statusCode, 403);
+  assert.equal((await raw('/web/', { Host: `localhost:${server.address().port + 1}` })).statusCode, 403);
+  assert.equal((await raw('/web/', { Host: `localhost:${server.address().port}` })).statusCode, 200);
+});
+
+test('/ and /web redirect to /web/', async () => {
+  for (const p of ['/', '/web']) {
+    const res = await raw(p);
+    assert.equal(res.statusCode, 302, p);
+    assert.equal(res.headers.location, '/web/');
+  }
+});
+
+test('server listens on loopback only', () => {
+  assert.equal(server.address().address, '127.0.0.1');
 });
 
 test('missing file is 404', async () => {

@@ -1,7 +1,10 @@
 import { Channels } from '../src/core/channels.js';
 import { Memory } from '../src/core/memory.js';
 import { Cpu } from '../src/core/cpu.js';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -40,4 +43,34 @@ export function machine(words, { at = 0o4000, erasable = {}, fixed = {} } = {}) 
   cpu.reset();
   mem.erasable[5] = at;
   return { mem, ch, cpu };
+}
+
+// Assembles `text` with the reference yaYUL in a temp dir and returns { bin, dir } (null if it failed; `log` has the listing).
+// Callers must have checked skipUnlessRef(t, 'build/yaYUL.exe'). Remove `dir` when done.
+export function yaYulAssemble(text) {
+  const dir = mkdtempSync(join(tmpdir(), 'agc-yayul-'));
+  const src = join(dir, 'prog.agc');
+  writeFileSync(src, text.replace(/\r/g, ''));
+  const run = spawnSync(refPath('build', 'yaYUL.exe'), ['prog.agc'], { cwd: dir, encoding: 'utf8' });
+  const log = run.stdout ?? '';
+  const bin = join(dir, 'prog.agc.bin');
+  return { bin: existsSync(bin) && /Fatal errors:\s+0/.test(log) ? bin : null, dir, log };
+}
+
+// Runs the oracle with alarms ON (Night Watchman, TC Trap, Rupt Lock) for `n` instructions and returns its GOJAM lines.
+export function oracleGojams(bin, n = 2000000) {
+  const run = spawnSync(refPath('build', 'oracle.exe'), [bin, String(n), '--quiet'], { encoding: 'utf8', maxBuffer: 64 << 20 });
+  return (run.stdout ?? '').split('\n').filter((l) => l.startsWith('GOJAM'));
+}
+
+// The alarm-safety check every example must pass: assemble with yaYUL, run on the oracle, expect no GOJAM.
+export function assertAlarmSafe(text, n = 2000000) {
+  const { bin, dir, log } = yaYulAssemble(text);
+  try {
+    if (!bin) throw new Error(`yaYUL failed:\n${log}`);
+    const gojams = oracleGojams(bin, n);
+    if (gojams.length) throw new Error(`oracle GOJAMs (${gojams.length}): ${gojams.slice(0, 3).join('; ')}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }

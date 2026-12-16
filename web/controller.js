@@ -25,16 +25,72 @@ NEWJOB		EQUALS	67			# touching it feeds the Night Watchman
 		SETLOC	4000
 		INHINT				# interrupts stay off while we set up
 		TCF	START
+		NOOP
+		NOOP
 
-		SETLOC	4014			# T3RUPT vector: periodic wake-up
-		TCF	T3RUPT
-
-		SETLOC	4040			# DOWNRUPT is pending at power-on: resume at once
+		SETLOC	4004			# T6RUPT: unused vectors just resume
 		RESUME
+		NOOP
+		NOOP
+		NOOP
+
+		SETLOC	4010			# T5RUPT
+		RESUME
+		NOOP
+		NOOP
+		NOOP
+
+		SETLOC	4014			# T3RUPT: periodic wake-up
+		TCF	T3RUPT
+		NOOP
+		NOOP
+		NOOP
+
+		SETLOC	4020			# T4RUPT
+		RESUME
+		NOOP
+		NOOP
+		NOOP
+
+		SETLOC	4024			# KEYRUPT1: a key press must not crash us
+		RESUME
+		NOOP
+		NOOP
+		NOOP
+
+		SETLOC	4030			# KEYRUPT2
+		RESUME
+		NOOP
+		NOOP
+		NOOP
+
+		SETLOC	4034			# UPRUPT
+		RESUME
+		NOOP
+		NOOP
+		NOOP
+
+		SETLOC	4040			# DOWNRUPT (pending at power-on)
+		RESUME
+		NOOP
+		NOOP
+		NOOP
+
+		SETLOC	4044			# RADAR RUPT
+		RESUME
+		NOOP
+		NOOP
+		NOOP
+
+		SETLOC	4050			# HANDRUPT
+		RESUME
+		NOOP
+		NOOP
+		NOOP
 
 		SETLOC	4100
 START		CA	T3START
-		TS	TIME3			# first T3RUPT in about 5 seconds
+		TS	TIME3			# first T3RUPT in 40 ms
 		CA	PROG11
 		EXTEND
 		WRITE	10			# channel 010, row 013: PROG = 1 1
@@ -49,7 +105,7 @@ T3RUPT		DXCH	ARUPT			# save A and L
 		RESUME
 
 PROG11		OCT	54143			# row 013, left digit 1 (03 << 5), right digit 1 (03)
-T3START		OCT	37000			# TIME3 overflows after 0200 counts of 10 ms
+T3START		OCT	37774			# TIME3 overflows after 4 counts of 10 ms = 40 ms (Rupt Lock needs this to be short)
 `;
 
 const ROWS = { 0o13: ['PROG'], 0o12: ['VERB'], 0o11: ['NOUN'], 0o10: ['R1'], 0o7: ['R1'], 0o6: ['R1'],
@@ -205,4 +261,30 @@ export function referenceData() {
       ...Object.entries(RUPT).map(([name, n]) => ({ name: `${name}RUPT`, addr: 0o4000 + 4 * n }))],
     timeRegs: Object.entries({ TIME1, TIME2, TIME3, TIME4, TIME5, TIME6 }).map(([name, addr]) => ({ name, addr })),
   };
+}
+
+/**
+ * Normalizes web/examples/index.json. Canonical format: an array of `{ file, title, blurb }`, where `file` is a
+ * path relative to web/examples/. Also tolerated: `{ examples: [...] }`, plain string entries (the file name),
+ * `path` for `file` and `name` for `title`. Entries without a file are dropped; anything unusable gives [].
+ */
+export function parseExamplesIndex(json) {
+  const list = Array.isArray(json) ? json : Array.isArray(json?.examples) ? json.examples : [];
+  const out = [];
+  for (const e of list) {
+    if (typeof e === 'string') out.push({ file: e, title: e, blurb: '' });
+    else if (e && typeof e === 'object') {
+      const file = e.file ?? e.path;
+      if (typeof file === 'string' && file) out.push({ file, title: String(e.title ?? e.name ?? file), blurb: String(e.blurb ?? '') });
+    }
+  }
+  return out;
+}
+
+// Editor gutter marks: line number -> 'err' | 'warn'. An error beats a warning on the same line; lineNo 0 has no line.
+export function mergeGutterMarks(errors, warnings) {
+  const marks = new Map();
+  for (const w of warnings) if (w.lineNo > 0) marks.set(w.lineNo, 'warn');
+  for (const e of errors) if (e.lineNo > 0) marks.set(e.lineNo, 'err');
+  return marks;
 }

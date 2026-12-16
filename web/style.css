@@ -35,7 +35,6 @@ h2 { font: 600 11px var(--sans); letter-spacing: .12em; text-transform: uppercas
 .debug-panel { border-right: 0; border-left: 1px solid var(--line); overflow-y: auto; }
 .panel-head { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--line); flex: none; }
 .panel-head.sub-head { border-top: 1px solid var(--line); background: #0d110f; }
-.panel-head button.primary, .panel-head select#examples { }
 #btn-assemble { margin-left: auto; }
 .speed { margin-left: auto; display: flex; align-items: center; gap: 4px; color: var(--dim); }
 .scroll { overflow: auto; }

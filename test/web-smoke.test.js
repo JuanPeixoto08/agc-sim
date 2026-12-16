@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Controller, DEFAULT_PROGRAM, decodeLogEntries } from '../web/controller.js';
+import { Controller, DEFAULT_PROGRAM, decodeLogEntries, parseExamplesIndex, mergeGutterMarks } from '../web/controller.js';
+import { skipUnlessRef, assertAlarmSafe } from './helpers.js';
 
 const clock = () => { const c = { t: 0, now: () => c.t }; return c; };
 const make = () => {
@@ -47,14 +48,37 @@ test('default program assembles cleanly', () => {
   assert.equal(r.ok, true);
 });
 
-test('default program lights PROG 11 and survives a long run', () => {
+test('default program lights PROG 11 and T3RUPT fires periodically', () => {
   const { c, ctl } = make();
   assert.equal(ctl.assemble(DEFAULT_PROGRAM).ok, true);
   assert.equal(ctl.running, false, 'stays paused after assemble');
   ctl.run();
-  advance(c, ctl, 3000);
+  let t3 = 0;
+  const step = ctl.agc.step.bind(ctl.agc);
+  ctl.agc.step = () => { const used = step(); if (ctl.agc.lastEntry === 0o4014) t3++; return used; };
+  advance(c, ctl, 1000, 4);   // 1 s of emulated time at 1x
   assert.deepEqual(ctl.dskyState.prog, [1, 1]);
   assert.match(ctl.decodedLog().join('\n'), /PROG 11/);
+  assert.ok(t3 >= 20, `T3RUPT entries seen: ${t3}`);
+});
+
+test('a DSKY key press cannot crash the default program (every vector is filled)', () => {
+  const { c, ctl } = make();
+  assert.equal(ctl.assemble(DEFAULT_PROGRAM).ok, true);
+  ctl.run();
+  advance(c, ctl, 100);
+  ctl.press('VERB');
+  ctl.pro(true);
+  advance(c, ctl, 500);
+  ctl.pro(false);
+  assert.deepEqual(ctl.dskyState.prog, [1, 1]);
+  const z = ctl.agc.cpu.z;
+  assert.ok(z >= 0o4000 && z < 0o4200, `Z = ${z.toString(8)}`);
+});
+
+test('default program is alarm-safe on yaAGC (no GOJAM with Rupt Lock etc. enabled)', (t) => {
+  if (skipUnlessRef(t, 'build/yaYUL.exe') || skipUnlessRef(t, 'build/oracle.exe')) return;
+  assertAlarmSafe(DEFAULT_PROGRAM);
 });
 
 test('key press goes through channel 015 and shows in the DSKY and decoded log', () => {
@@ -133,4 +157,21 @@ test('referenceData is built from the emulator constants', async () => {
   assert.equal(d.timeRegs.find((t) => t.name === 'TIME1').addr, 0o25);
   assert.ok(d.row14Bits.some((b) => b.name === 'PROG' && b.bit === 9));
   assert.ok(d.ch11Bits.some((b) => b.name === 'COMP ACTY' && b.bit === 2));
+});
+
+test('parseExamplesIndex normalizes the canonical array and tolerated shapes', () => {
+  assert.deepEqual(parseExamplesIndex([{ file: 'a.agc', title: 'A', blurb: 'first' }]), [{ file: 'a.agc', title: 'A', blurb: 'first' }]);
+  assert.deepEqual(parseExamplesIndex({ examples: ['b.agc'] }), [{ file: 'b.agc', title: 'b.agc', blurb: '' }]);
+  assert.deepEqual(parseExamplesIndex([{ path: 'c.agc', name: 'C' }, { title: 'no file' }, 7, null]), [{ file: 'c.agc', title: 'C', blurb: '' }]);
+  assert.deepEqual(parseExamplesIndex(null), []);
+  assert.deepEqual(parseExamplesIndex('junk'), []);
+});
+
+test('mergeGutterMarks: an error beats a warning on the same line; lineNo 0 is ignored', () => {
+  const m = mergeGutterMarks(
+    [{ lineNo: 3, message: 'e' }, { lineNo: 0, message: 'x' }],
+    [{ lineNo: 3, message: 'w' }, { lineNo: 5, message: 'w' }]);
+  assert.deepEqual([...m], [[3, 'err'], [5, 'warn']]);
+  const m2 = mergeGutterMarks([], [{ lineNo: 2 }, { lineNo: 2 }]);
+  assert.deepEqual([...m2], [[2, 'warn']]);
 });

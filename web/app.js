@@ -1,5 +1,5 @@
 // Thin DOM layer over controller.js: it renders and forwards events. Machine logic lives in the tested modules.
-import { Controller, DEFAULT_PROGRAM, referenceData } from './controller.js';
+import { Controller, DEFAULT_PROGRAM, referenceData, parseExamplesIndex, mergeGutterMarks } from './controller.js';
 import { createDskyView, KEY_BINDINGS, LEGEND } from './dsky-view.js';
 
 const $ = (id) => document.getElementById(id);
@@ -18,7 +18,7 @@ $('legend').textContent = LEGEND;
 // Keyboard bindings are active only when focus is not in the editor (or another text field).
 addEventListener('keydown', (ev) => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return;
-  if (/^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement?.tagName ?? '')) return;
+  if (/^(TEXTAREA|INPUT|SELECT|BUTTON)$/.test(document.activeElement?.tagName ?? '')) return;
   const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
   const id = KEY_BINDINGS[k];
   if (id === undefined) return;
@@ -85,7 +85,7 @@ function setStatus(text, cls = '') {
 function showMessages(res) {
   const ul = $('errors');
   ul.textContent = '';
-  marks = new Map();
+  marks = mergeGutterMarks(res.errors, res.warnings);
   const add = (m, cls) => {
     const li = document.createElement('li');
     li.className = cls;
@@ -95,7 +95,6 @@ function showMessages(res) {
     li.append(where, m.message);
     if (m.lineNo > 0) {
       li.addEventListener('click', () => jumpToLine(m.lineNo));
-      if (!marks.has(m.lineNo) || cls === 'error') marks.set(m.lineNo, cls === 'error' ? 'err' : 'warn');
     }
     ul.appendChild(li);
   };
@@ -145,14 +144,13 @@ async function loadExamplesMenu() {
   try {
     const res = await fetch('examples/index.json');
     if (!res.ok) throw new Error(String(res.status));
-    const data = await res.json();
-    const list = Array.isArray(data) ? data : data.examples ?? [];
-    if (list.length === 0) throw new Error('empty');
-    exampleFiles = list.map((e) => (typeof e === 'string' ? { file: e, title: e } : { file: e.file ?? e.path, title: e.title ?? e.name ?? e.file }));
+    exampleFiles = parseExamplesIndex(await res.json());
+    if (exampleFiles.length === 0) throw new Error('empty');
     exampleFiles.forEach((e, i) => {
       const o = document.createElement('option');
       o.value = String(i);
       o.textContent = e.title;
+      o.title = e.blurb;
       sel.appendChild(o);
     });
   } catch {

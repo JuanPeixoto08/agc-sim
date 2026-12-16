@@ -36,8 +36,10 @@ test('index.html loads and every imported module resolves', async () => {
   assert.ok(seen.size >= 5, `walked ${seen.size} modules`);
 });
 
-test('stylesheet and examples index are reachable or gracefully absent', async () => {
+test('stylesheet is served and the examples index, when present, is a JSON array', async () => {
   assert.equal((await fetch(`${base}/web/style.css`)).status, 200);
   const ex = await fetch(`${base}/web/examples/index.json`);
-  assert.ok(ex.status === 200 || ex.status === 404);
+  if (ex.status === 404) return;   // Task 12 adds it; the page handles its absence
+  assert.equal(ex.status, 200);
+  assert.ok(Array.isArray(await ex.json()));
 });

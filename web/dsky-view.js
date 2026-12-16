@@ -17,9 +17,8 @@ const SEG_POINTS = {
 };
 
 function el(tag, attrs = {}, parent) {
-  const ns = ['svg', 'polygon', 'g', 'rect', 'text'].includes(tag) && attrs.__svg !== false ? SVG : null;
-  const e = ns ? document.createElementNS(ns, tag) : document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) if (k !== '__svg') e.setAttribute(k, v);
+  const e = document.createElementNS(SVG, tag);   // only SVG elements are made here; HTML goes through html()
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
   if (parent) parent.appendChild(e);
   return e;
 }
