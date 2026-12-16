@@ -25,7 +25,7 @@ export class Cpu {
     this.reset();
   }
 
-  // GOJAM-style start: Z = 04000, interrupts allowed, extracode/index state cleared.
+  // Power-on start (GOJAM's Q = old Z, doc 8.2, is not modeled): Z = 04000, interrupts allowed, extracode/index state cleared.
   // Erasable memory is not touched.
   reset() {
     this.mem.erasable[Z] = 0o4000;
@@ -365,23 +365,27 @@ defineBasic(5, 3, (cpu, w) => {          // XCH
 
 // ---- INDEX and RESUME ----------------------------------------------------------------
 
+function resume(cpu) {
+  cpu.nextZ = (cpu.mem.erasable[ZRUPT] - 1) & MASK15;
+  cpu.keepZ = true;
+  cpu.inIsr = false;
+  cpu.substitute = true;
+  return 2;
+}
+
 defineBasic(5, 0, (cpu, w) => {
   const k = k10(w);
-  if (k === 0o17) {                      // RESUME
-    cpu.nextZ = (cpu.mem.erasable[ZRUPT] - 1) & MASK15;
-    cpu.keepZ = true;
-    cpu.inIsr = false;
-    cpu.substitute = true;
-    return 2;
-  }
+  if (k === 0o17) return resume(cpu);
   const v = cpu.mem.read(k);
   cpu.indexValue = k < 3 ? overflowCorrect(v) : v;
   return 2;
 });
 
 // Extracode INDEX: 12-bit address, and the next instruction is an extracode too.
+// yaAGC quirk (doc 9.1): field 036, not 017, is RESUME here.
 for (let qc = 0; qc < 4; qc++) defineExtra(5, qc, (cpu, w) => {
   const k = k12(w);
+  if (k === 0o36) return resume(cpu);
   const v = cpu.mem.read(k);
   cpu.indexValue = k < 3 ? overflowCorrect(v) : v;
   cpu.extend = true;

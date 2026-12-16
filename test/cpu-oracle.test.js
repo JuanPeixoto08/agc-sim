@@ -108,7 +108,8 @@ function runCpu(rope, n) {
   for (let i = 0; i < n; i++) {
     try {
       mct += cpu.step();
-    } catch {
+    } catch (err) {
+      if (!/^unimplemented extracode/.test(err.message)) throw err;
       break;   // an indexed word decoded to an extracode: not part of this task
     }
     if (mct > MCT_LIMIT) break;
@@ -121,15 +122,19 @@ const SEEDS = Number(process.env.AGC_FUZZ_SEEDS ?? 200);
 
 test('random basic-instruction programs match the yaAGC oracle', (t) => {
   if (skipUnlessRef(t, 'build/oracle.exe')) return;
+  let compared = 0;
   for (let seed = 1; seed <= SEEDS; seed++) {
     const rope = buildProgram(seed);
     const mine = runCpu(rope, 200);
     const theirs = runOracle(rope, mine.length);
-    const n = Math.min(mine.length, theirs.length);
+    assert.ok(theirs.length >= mine.length, `seed ${seed}: oracle returned ${theirs.length} rows, expected ${mine.length}`);
+    const n = mine.length;
     for (let i = 0; i < n; i++) {
       if (theirs[i][0] > 1e9) break;   // yaAGC corrupted its own cycle counter (DAS 0 reached through A, L or Q)
+      compared++;
       assert.deepEqual(mine[i], theirs[i],
         `seed ${seed}, instruction ${i}: mine ${mine[i].map((x) => x.toString(8))} oracle ${theirs[i].map((x) => x.toString(8))}`);
     }
   }
+  assert.ok(compared > 50 * SEEDS, `only ${compared} instructions compared over ${SEEDS} seeds`);
 });

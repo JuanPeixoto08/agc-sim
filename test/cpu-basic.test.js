@@ -334,3 +334,15 @@ test('extracode INDEX keeps the extracode flag and indexes the next word', () =>
   assert.equal(m.cpu.extend, true);
   assert.equal(m.cpu.indexValue, 1);
 });
+
+test('extracode INDEX 036 is RESUME (yaAGC quirk, doc 9.1)', () => {
+  const m = machine([0o6, 0o50036], { erasable: { 0o15: 0o4200, 0o17: 0o30100, 0o100: 0o77 } });
+  m.cpu.inIsr = true;
+  run(m, 2);
+  assert.equal(m.cpu.inIsr, false);
+  assert.equal(m.cpu.extend, false);
+  assert.equal(m.cpu.z, 0o4177);
+  m.cpu.step();
+  assert.equal(reg(m, A), 0o77);
+  assert.equal(m.cpu.z, 0o4200);
+});
